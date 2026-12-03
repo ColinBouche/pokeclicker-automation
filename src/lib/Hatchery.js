@@ -21,7 +21,7 @@ class AutomationHatchery
                           PrioritizedCategory: "Hatchery-PrioritizedCategory",
                           RegionalDebuffRegion: "Hatchery-RegionalDebuffRegion",
                           ApplyVitamins: "Hatchery-ApplyVitamins",
-                          ResetVitaminsOnHatcheryCycle: "Hatchery-ResetVitaminsOnHatcheryCycle",
+                          KeepVitaminsOnHatcheryCycle: "Hatchery-KeepVitaminsOnHatcheryCycle",
                       };
 
     /**
@@ -67,7 +67,7 @@ class AutomationHatchery
 
             // Disable vitamin automation by default
             Automation.Utils.LocalStorage.setDefaultValue(this.Settings.ApplyVitamins, false);
-            Automation.Utils.LocalStorage.setDefaultValue(this.Settings.ResetVitaminsOnHatcheryCycle, false);
+            Automation.Utils.LocalStorage.setDefaultValue(this.Settings.KeepVitaminsOnHatcheryCycle, false);
 
             this.__internal__buildRegionDataList();
             this.__internal__buildSeviiIslandPokemonLists();
@@ -194,32 +194,27 @@ class AutomationHatchery
         Automation.Menu.addLabeledAdvancedSettingsToggleButton(
             "Hatch Eggs that can breed an uncaught pokémon", this.Settings.UseEggs, eggTooltip, hatcherySettingPanel);
 
-        const applyVitaminsTooltip = "Automatically applies optimal vitamins to pokémons entering the hatchery\n"
-                                   + "if enough vitamins are available in your inventory"
-                                   + Automation.Menu.TooltipSeparator
-                                   + "⚠️ If stock is insufficient, no vitamins are applied and an error message is shown";
+        const applyVitaminsTooltip = "Automatically applies optimal vitamins to pokémons entering the hatchery"
         const applyVitaminsButton = Automation.Menu.addLabeledAdvancedSettingsToggleButton(
             "Apply vitamins to hatching pokémons", this.Settings.ApplyVitamins, applyVitaminsTooltip, hatcherySettingPanel);
         
-        const resetVitaminsLabel = "Reset vitamins on hatchery entry and hatch";
-        const resetVitaminsTooltip = "Resets vitamins when a pokémon hatches and before applying vitamins\n"
-                                   + "when entering the hatchery"
-                                   + Automation.Menu.TooltipSeparator
-                                   + "Uncheck this to keep custom vitamins already set on specific pokémons";
+        const keepVitaminsLabel = "Keep custom vitamins (do not reset on entry or hatch)";
+        const keepVitaminsTooltip = "When enabled, existing vitamins on pokémons are not reset\n"
+                                  + "when entering the hatchery or after hatching"
         Automation.Menu.addLabeledAdvancedSettingsToggleButton(
-            resetVitaminsLabel, this.Settings.ResetVitaminsOnHatcheryCycle, resetVitaminsTooltip, hatcherySettingPanel);
+            keepVitaminsLabel, this.Settings.KeepVitaminsOnHatcheryCycle, keepVitaminsTooltip, hatcherySettingPanel);
         
-        // Disable the reset option when vitamin application is disabled
-        const resetDisableReason = "This setting is not considered when the\n"
-                                 + "'Apply vitamins to hatching pokémons' setting is disabled";
+        // Disable the option when vitamin application is disabled
+        const keepDisableReason = "This setting is not considered when the\n"
+                              + "'Apply vitamins to hatching pokémons' setting is disabled";
         if (Automation.Utils.LocalStorage.getValue(this.Settings.ApplyVitamins) !== "true")
         {
-            Automation.Menu.setButtonDisabledState(this.Settings.ResetVitaminsOnHatcheryCycle, true, resetDisableReason);
+            Automation.Menu.setButtonDisabledState(this.Settings.KeepVitaminsOnHatcheryCycle, true, keepDisableReason);
         }
         applyVitaminsButton.addEventListener("click", function()
             {
                 const disableState = (Automation.Utils.LocalStorage.getValue(this.Settings.ApplyVitamins) !== "true");
-                Automation.Menu.setButtonDisabledState(this.Settings.ResetVitaminsOnHatcheryCycle, disableState, resetDisableReason);
+                Automation.Menu.setButtonDisabledState(this.Settings.KeepVitaminsOnHatcheryCycle, disableState, keepDisableReason);
             }.bind(this), false);
 
         this.__internal__buildSortingAdvancedSettingCategory(hatcherySettingPanel);
@@ -860,7 +855,8 @@ class AutomationHatchery
     static __internal__hatcheryLoop()
     {
         const applyVitamins = (Automation.Utils.LocalStorage.getValue(this.Settings.ApplyVitamins) === "true");
-        const resetOnCycle = applyVitamins && (Automation.Utils.LocalStorage.getValue(this.Settings.ResetVitaminsOnHatcheryCycle) === "true");
+        const keepCustomVitamins = (Automation.Utils.LocalStorage.getValue(this.Settings.KeepVitaminsOnHatcheryCycle) === "true");
+        const resetOnCycle = applyVitamins && !keepCustomVitamins;
     
         // Attempt to hatch each egg. If the egg is at 100% it will succeed
         for (const index of [3, 2, 1, 0])
@@ -876,7 +872,7 @@ class AutomationHatchery
             // Hatch the egg
             App.game.breeding.hatchPokemonEgg(index);
 
-            // Reset vitamins of hatched pokémon, if enabled
+            // Reset vitamins of hatched pokémon
             this.__internal__resetPokemonVitamins(hatchingPokemon);
         }
     
@@ -897,11 +893,13 @@ class AutomationHatchery
             let i = 0;
             while ((i < pokemonToBreed.length) && App.game.breeding.hasFreeEggSlot())
             {
+                // Apply vitamins before entering the hatchery, if enabled
                 if (applyVitamins)
                 {
                     this.__internal__applyOptimalVitamins(pokemonToBreed[i], resetOnCycle);
                 }
-    
+
+                // Place the pokémon in the hatchery
                 App.game.breeding.addPokemonToHatchery(pokemonToBreed[i]);
                 Automation.Notifications.sendNotif("Added " + pokemonToBreed[i].name + " to the Hatchery!", "Hatchery");
                 i++;
