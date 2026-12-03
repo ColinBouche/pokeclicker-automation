@@ -1563,9 +1563,9 @@ class AutomationHatchery
         const neededCalcium = resetFirst ? best.calcium : Math.max(0, best.calcium - currentCalcium);
         const neededCarbos = resetFirst ? best.carbos : Math.max(0, best.carbos - currentCarbos);
     
-        const availProtein = player.itemList.Protein ? player.itemList.Protein() : 0;
-        const availCalcium = player.itemList.Calcium ? player.itemList.Calcium() : 0;
-        const availCarbos = player.itemList.Carbos ? player.itemList.Carbos() : 0;
+        const availProtein = player.itemList.Protein();
+        const availCalcium = player.itemList.Calcium();
+        const availCarbos = player.itemList.Carbos();
     
         const missing = [];
         if (availProtein < neededProtein)
