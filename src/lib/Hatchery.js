@@ -1504,10 +1504,9 @@ class AutomationHatchery
      * @param {string} pokemonName: The target pokémon name
      * @param {string} message: The error details
      */
-    static __internal__notifyVitaminError(pokemonName, message)
+    static __internal__notifyVitaminError(message)
     {
-        const fullMessage = `Vitamin error for ${pokemonName}: ${message}`;
-        Automation.Notifications.sendNotif(fullMessage, "Hatchery");
+        Automation.Notifications.sendNotif(message, "Hatchery", "Vitamins");
     }
     
     /**
@@ -1584,7 +1583,7 @@ class AutomationHatchery
         // Do not apply any vitamin if stock is insufficient for any required type
         if (missing.length > 0)
         {
-            this.__internal__notifyVitaminError(pokemon.name, `Not enough vitamins in stock: ${missing.join(", ")}.`);
+            this.__internal__notifyVitaminError(`Could not give vitamins to ${pokemon.name}.\nMissing: ${missing.join(", ")}.`);
             return;
         }
     
