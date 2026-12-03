@@ -194,13 +194,15 @@ class AutomationHatchery
         Automation.Menu.addLabeledAdvancedSettingsToggleButton(
             "Hatch Eggs that can breed an uncaught pokémon", this.Settings.UseEggs, eggTooltip, hatcherySettingPanel);
 
-        const applyVitaminsTooltip = "Automatically applies optimal vitamins to pokémons entering the hatchery"
+        const applyVitaminsTooltip = "Automatically applies optimal vitamins\n"
+                                   + "to pokémons entering the hatchery\n"
+                                   + "and take them back from hatched pokémons"
         const applyVitaminsButton = Automation.Menu.addLabeledAdvancedSettingsToggleButton(
             "Apply vitamins to hatching pokémons", this.Settings.ApplyVitamins, applyVitaminsTooltip, hatcherySettingPanel);
         
-        const keepVitaminsLabel = "Keep custom vitamins (do not reset on entry or hatch)";
-        const keepVitaminsTooltip = "When enabled, existing vitamins on pokémons are not reset\n"
-                                  + "when entering the hatchery or after hatching"
+        const keepVitaminsLabel = "Keep custom vitamins";
+        const keepVitaminsTooltip = "Do not reset vitamins of pokémons\n"
+                                + "entering the hatchery or after hatching"
         Automation.Menu.addLabeledAdvancedSettingsToggleButton(
             keepVitaminsLabel, this.Settings.KeepVitaminsOnHatcheryCycle, keepVitaminsTooltip, hatcherySettingPanel);
         
