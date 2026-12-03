@@ -1506,7 +1506,7 @@ class AutomationHatchery
      */
     static __internal__notifyVitaminError(message)
     {
-        Automation.Notifications.sendNotif(message, "Hatchery", "Vitamins");
+        Automation.Notifications.sendWarningNotif(message, "Hatchery", "Vitamins");
     }
     
     /**
