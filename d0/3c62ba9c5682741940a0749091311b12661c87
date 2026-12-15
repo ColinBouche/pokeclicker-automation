@@ -1,0 +1,27 @@
+src/lib/Hatchery.js
+  s_c428cd12d3b81b::t_b8c015cd0c837a 24,137-146,207-222,224-228,230,232-238,240-241,879,883,893-896,898,904,910,1528-1529,1531-1532,1559,1573-1574,1586,1599-1603,1617-1619,1627,1631-1632,1635,1637-1639,1663
+  h_a54879107ff62e 1633-1634,1636
+tst/utils/legacyBestVitamins.js
+  h_a54879107ff62e 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d03c62ba9c5682741940a0749091311b12661c87",
+  "prompts": {},
+  "humans": {
+    "h_a54879107ff62e": {
+      "author": "Colin Bouche <colin.bouche@shippingbo.com>"
+    }
+  },
+  "sessions": {
+    "s_c428cd12d3b81b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a04-6830-7c21-98ea-f94264904d50",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <colin.bouche@shippingbo.com>"
+    }
+  }
+}
