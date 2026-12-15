@@ -1,0 +1,25 @@
+src/lib/Hatchery.js
+  s_c428cd12d3b81b::t_9a59235dbe93cb 224-225,230,236
+  h_5cf194eb83e68c 223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dd82d45329ac436efc4ec6d189c94c930ca7d7f3",
+  "prompts": {},
+  "humans": {
+    "h_5cf194eb83e68c": {
+      "author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  },
+  "sessions": {
+    "s_c428cd12d3b81b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a04-6830-7c21-98ea-f94264904d50",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
