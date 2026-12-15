@@ -1,0 +1,21 @@
+tst/tests/Hachery/AutoHatcheryVitamins.test.in.js
+  s_c428cd12d3b81b::t_7a0d454f274c09 417,441,452-505,520
+src/lib/Hatchery.js
+  s_c428cd12d3b81b::t_7a0d454f274c09 1576,1596-1599,1601-1609,1620-1621,1624,1627-1636,1638,1729
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "515481c9d4c0843add6cf91bfaefd9748c9e75e4",
+  "prompts": {},
+  "sessions": {
+    "s_c428cd12d3b81b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a04-6830-7c21-98ea-f94264904d50",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
