@@ -1,0 +1,16 @@
+src/lib/Hatchery.js
+  h_5cf194eb83e68c 1743
+tst/tests/Hachery/AutoHatcheryVitamins.test.in.js
+  h_5cf194eb83e68c 340,363,406,426,479,561,598,618,643,658
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4aef5981c00eea7e00dd4a0defab71e90d7da877",
+  "prompts": {},
+  "humans": {
+    "h_5cf194eb83e68c": {
+      "author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
