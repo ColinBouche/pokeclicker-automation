@@ -1,0 +1,19 @@
+src/lib/GemFarming.js
+  s_c675cf2da83531::t_baf8b6e579e5fa 23-24,28-29,33,35-40,44,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bc20b7b01d6b7fa393c11ba6fbdfebb5a37ae75b",
+  "prompts": {},
+  "sessions": {
+    "s_c675cf2da83531": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27edc-a4a4-7da1-ba7e-519ca77615e1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
