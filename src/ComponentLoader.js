@@ -47,6 +47,7 @@ class AutomationComponentLoader
         this.__addScript("src/lib/Click.js");
         this.__addScript("src/lib/Farm.js");
         this.__addScript("src/lib/Focus.js");
+        this.__addScript("src/lib/GemFarming.js");
         this.__addScript("src/lib/Hatchery.js");
         this.__addScript("src/lib/Items.js");
         this.__addScript("src/lib/Menu.js");

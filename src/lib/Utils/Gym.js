@@ -44,7 +44,7 @@ class AutomationUtilsGym
 
             // Skip any gym that we can't access
             if (!gym.isUnlocked()
-                || !Automation.Utils.Route.canMoveToRegion(gymData.region))
+                || !Automation.Utils.Route.isRegionAccessible(gymData.region))
             {
                 continue;
             }

@@ -8,6 +8,21 @@ class AutomationGym
     static GymSelectElem = null;
 
     /**
+     * @brief Refreshes the list after moving to a town and starts the requested gym
+     *
+     * @param gymName: The name of the gym to select
+     */
+    static startAutoFight(gymName)
+    {
+        this.__internal__updateDivVisibilityAndContent();
+        this.GymSelectElem.value = gymName;
+        if (this.GymSelectElem.selectedIndex >= 0)
+        {
+            Automation.Menu.forceAutomationState(this.Settings.FeatureEnabled, true);
+        }
+    }
+
+    /**
      * @brief Builds the menu
      *
      * @param initStep: The current automation init step

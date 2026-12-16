@@ -13,6 +13,7 @@ class Automation
     static Click = AutomationClick;
     static Farm = AutomationFarm;
     static Focus = AutomationFocus;
+    static GemFarming = AutomationGemFarming;
     static Hatchery = AutomationHatchery;
     static Items = AutomationItems;
     static Notifications = AutomationNotifications;
@@ -66,6 +67,7 @@ class Automation
                     // 'Automation' panel
                     this.Click.initialize(initStep);
                     this.Focus.initialize(initStep);
+                    this.GemFarming.initialize(initStep);
                     this.Hatchery.initialize(initStep);
                     this.Underground.initialize(initStep);
                     this.Farm.initialize(initStep);

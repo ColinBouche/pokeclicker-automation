@@ -193,6 +193,12 @@ class AutomationFocusPokerusCure
      */
     static __internal__captureInfectedPokemons()
     {
+        // A delayed retry may fire after this focus has been paused or stopped.
+        if (this.__internal__pokerusCureLoop === null)
+        {
+            return;
+        }
+
         // Equip the Oak item catch loadout
         Automation.Focus.__equipLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
 
