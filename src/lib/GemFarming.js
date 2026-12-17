@@ -73,14 +73,10 @@ class AutomationGemFarming
      */
     static __internal__addThreshold(panel, label, key)
     {
-        let tooltip = "These thresholds apply to all gem types.";
-        if (key === this.Settings.Lower)
-        {
-            tooltip += "\nSet this threshold to 0 to prevent automatic farming.";
-        }
-        tooltip += Automation.Menu.TooltipSeparator
-                 + "To farm a specific gem type,\n"
-                 + 'use the "Focus on" feature.';
+        const tooltip = "These thresholds apply to all gem types."
+                      + Automation.Menu.TooltipSeparator
+                      + "To farm a specific gem type,\n"
+                      + 'use the "Focus on" feature.';
 
         const row = document.createElement("label");
         row.style.display = "block";
