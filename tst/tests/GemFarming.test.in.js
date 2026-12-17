@@ -58,9 +58,15 @@ const Automation = {
     Dungeon: { Settings: { FeatureEnabled: "dungeon" }, stopAfterThisRun: jest.fn() },
     BattleFrontier: { Settings: { FeatureEnabled: "frontier" }, ForceStop: jest.fn() },
     Menu: {
+        createTextInputElement: jest.fn(() => ({
+            style: {}, classList: { toggle: jest.fn(), remove: jest.fn() }, setAttribute: jest.fn()
+        })),
+        createAnimatedCheckMarkElement: () => ({ style: {} }),
+        showCheckmark: jest.fn(),
         forceAutomationState: jest.fn((key, value) => settings.set(key, String(value))),
         setButtonDisabledState: jest.fn()
     },
+    Notifications: { sendWarningNotif: jest.fn() },
     Focus: AutomationFocus
 };
 
@@ -244,6 +250,50 @@ test("Focus stays paused during refills and resumes once with its saved preferen
     Automation.Focus.__internal__toggleFocus(false);
 });
 
+function buildThresholdInput(key)
+{
+    const row = { style: {}, classList: { add() {} }, setAttribute() {}, appendChild() {} };
+    global.document = { createElement: () => row };
+    try
+    {
+        farming.__internal__addThreshold(row, "Threshold", key);
+        return Automation.Menu.createTextInputElement.mock.results.at(-1).value;
+    }
+    finally
+    {
+        delete global.document;
+    }
+}
+
+test("threshold inputs save after editing and reject invalid balances", () =>
+{
+    const input = buildThresholdInput(farming.Settings.Upper);
+    expect(Automation.Menu.createTextInputElement).toHaveBeenCalledWith(-1, "[0-9]");
+    expect(input.innerText).toBe("200");
+
+    input.innerText = "300";
+    input.oninput();
+    jest.advanceTimersByTime(2000);
+    input.innerText = "3000";
+    input.oninput();
+    jest.advanceTimersByTime(2000);
+    expect(settings.get(farming.Settings.Upper)).toBe("200");
+    jest.advanceTimersByTime(1000);
+    input.onblur();
+    expect(settings.get(farming.Settings.Upper)).toBe("3000");
+    expect(Automation.Menu.showCheckmark).toHaveBeenCalledTimes(1);
+
+    for (const invalid of ["", "100", "3e4", "1.5", "-1"])
+    {
+        input.innerText = invalid;
+        input.oninput();
+        expect(input.classList.toggle).toHaveBeenLastCalledWith("invalid", true);
+        input.onblur();
+        expect(input.innerText).toBe("3000");
+    }
+    expect(Automation.Menu.showCheckmark).toHaveBeenCalledTimes(1);
+});
+
 test("lowering the start threshold releases Quests before a Frontier loss", () =>
 {
     game.gameState = states.battleFrontier;
@@ -260,20 +310,17 @@ test("lowering the start threshold releases Quests before a Frontier loss", () =
     Automation.Focus.initialize(Automation.InitSteps.Finalize);
     farming.initialize(Automation.InitSteps.Finalize);
 
-    const input = { style: {} };
-    const row = { style: {}, classList: { add() {} }, setAttribute() {}, appendChild() {} };
-    const documentStub = { createElement: tag => tag === "input" ? input : row };
-    global.document = documentStub;
     try
     {
-        farming.__internal__addThreshold(row, "Start farming below", farming.Settings.Lower);
-        input.valueAsNumber = 150;
-        input.onchange();
+        const input = buildThresholdInput(farming.Settings.Lower);
+        input.innerText = "150";
+        input.oninput();
         jest.advanceTimersByTime(10000);
         expect(Automation.Focus.__internal__focusSelectElem.disabled).toBe(true);
 
-        input.valueAsNumber = 50;
-        input.onchange();
+        input.innerText = "50";
+        input.oninput();
+        input.onblur();
         expect(Automation.Focus.__internal__focusSelectElem.disabled).toBe(false);
         expect(game.battleFrontier.leave).not.toHaveBeenCalled();
         expect(Automation.BattleFrontier.ForceStop).not.toHaveBeenCalled();
@@ -286,7 +333,6 @@ test("lowering the start threshold releases Quests before a Frontier loss", () =
     }
     finally
     {
-        delete global.document;
         settings.set(Automation.Focus.Settings.FeatureEnabled, "false");
         Automation.Focus.__internal__toggleFocus(false);
         Automation.Focus.__internal__focusSelectElem.value = "XP";
