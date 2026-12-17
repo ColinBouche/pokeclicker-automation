@@ -1,0 +1,21 @@
+src/lib/BattleItems.js
+  s_66c0e6cf4b5993::t_70877a0df801d5 21,31-33,35-46,48,52-61,63-64,74-79,83
+tst/tests/BattleItems.test.in.js
+  s_66c0e6cf4b5993::t_234f450ee763fa 136,173-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "000be5c0373abe7ebdca46499561c56e15140e2e",
+  "prompts": {},
+  "sessions": {
+    "s_66c0e6cf4b5993": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284fe-bc1a-7411-905c-7b264e2000c0",
+        "model": "unknown"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
