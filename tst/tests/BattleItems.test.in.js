@@ -10,7 +10,8 @@ const GameConstants = {
     GameState: { fighting: 1, gym: 2, dungeon: 3, temporaryBattle: 4, battleFrontier: 5 },
     BATTLE_TICK: 1000, Currency: { money: 0 }, Pokerus: { Contagious: 2 }
 };
-const Battle = { enemyPokemon: observable(null), catching: observable(false) };
+const DungeonBattle = { counter: 0 };
+const Battle = { counter: 0, enemyPokemon: observable(null), catching: observable(false) };
 const DungeonRunner = { timeBonus: observable(1), fighting: observable(false), timeLeft: observable(20000) };
 const GymRunner = { running: observable(false), timeLeft: observable(20000) };
 const TemporaryBattleRunner = { running: observable(false) };
@@ -66,6 +67,7 @@ beforeEach(() =>
     auto.managed.clear();
     auto.enabled.clear();
     game.gameState = 1;
+    DungeonBattle.counter = 0;
     DungeonRunner.fighting(false);
     DungeonRunner.timeLeft(20000);
     DungeonRunner.timeBonus(1);
@@ -201,7 +203,8 @@ test.each([
     game.gameState = GameConstants.GameState.dungeon;
     DungeonRunner.fighting(true);
     Automation.Click.isFeatureActive(true);
-    enemy.health(210);
+    // Both flutes together reach 330 damage by the first party tick.
+    enemy.health(325);
     auto.enabled = new Set(["Black_Flute", "Yellow_Flute", "Time_Flute", "Lucky_incense"]);
     FluteEffectRunner.getLowestGem.mockImplementation(name => name === "Time_Flute" ? gems : 100);
     auto.update();
@@ -280,4 +283,51 @@ test("refreshing attack estimates reruns token farming immediately unless moveme
     expect(run).toHaveBeenCalledTimes(1);
     AutomationFocus.__paused = false;
     AutomationFocus.__internal__activeFocus = null;
+});
+
+test.each([
+    [900, 150, 163, ["xAttack", "Time_Flute", "Yellow_Flute"]],
+    [900, 150, 145, ["xAttack"]],
+    [900, 50, 160, ["xAttack"]],
+    [0, 50, 163, ["xClick"]],
+    [0, 50, 160, ["xClick", "Time_Flute", "Black_Flute"]]
+])("dungeon boosts minimize defeat time at %i ms elapsed, %i ms clicks and %i HP", (elapsed, interval, hp, expected) =>
+{
+    auto.enabled = new Set(["xAttack", "xClick", "Black_Flute", "Yellow_Flute", "Time_Flute"]);
+    game.gameState = GameConstants.GameState.dungeon;
+    DungeonRunner.fighting(true);
+    DungeonBattle.counter = elapsed;
+    settings.set("interval", String(interval));
+    Automation.Click.isFeatureActive(true);
+    enemy.health(hp);
+    auto.update();
+    expect(used()).toEqual(expected);
+});
+
+test("a dungeon one-shot keeps Yellow Flute and drops an unnecessary managed Black Flute", () =>
+{
+    auto.enabled = new Set(["xAttack", "xClick", "Black_Flute", "Yellow_Flute", "Time_Flute"]);
+    game.gameState = GameConstants.GameState.dungeon;
+    DungeonRunner.fighting(true);
+    DungeonBattle.counter = 900;
+    Automation.Click.isFeatureActive(true);
+    enemy.health(1620000);
+    auto.managed.add("Black_Flute");
+    player.effectList.Black_Flute(60);
+    jest.spyOn(game.party, "calculatePokemonAttack").mockImplementation(() =>
+        (player.effectList.xAttack() ? 1500000 : 1000000) * (player.effectList.Yellow_Flute() ? 1.1 : 1));
+    jest.spyOn(game.party, "calculateClickAttack").mockImplementation(() =>
+        player.effectList.Black_Flute() ? 33000 : 30000);
+    try
+    {
+        auto.update();
+        auto.update();
+        expect(used()).toEqual(["xAttack", "Time_Flute", "Yellow_Flute"]);
+        expect(player.effectList.Black_Flute()).toBe(0);
+        expect(player.effectList.Yellow_Flute()).toBeGreaterThan(0);
+    }
+    finally
+    {
+        jest.restoreAllMocks();
+    }
 });
