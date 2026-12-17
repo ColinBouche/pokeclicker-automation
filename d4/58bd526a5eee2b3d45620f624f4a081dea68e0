@@ -1,0 +1,86 @@
+src/lib/Underground.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 82
+  s_9e83e2ba9264d5::t_f2efff3924faaa 72-75,153,157,161
+src/lib/Instances/Dungeon.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 62,422,429
+  s_9e83e2ba9264d5::t_f2efff3924faaa 423
+src/lib/Instances/Gym.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 58,95,102
+  s_9e83e2ba9264d5::t_f2efff3924faaa 96
+src/lib/Items.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 116,140,142,169,210
+  s_9e83e2ba9264d5::t_20b390c6b879a9 168,176,209,217
+src/lib/Focus/ShadowPurification.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 58,71
+src/lib/Triggers.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 63-85
+  s_9e83e2ba9264d5::t_20b390c6b879a9 1-7,9-16,20-24,26-62,86-98
+  s_9e83e2ba9264d5::t_ad6e450c5f1e15 8,17-19,25
+src/lib/Focus.js
+  s_9e83e2ba9264d5::t_ad6e450c5f1e15 398,449,462,481,531
+  s_9e83e2ba9264d5::t_20b390c6b879a9 407-408,418
+  s_9e83e2ba9264d5::t_f2efff3924faaa 126,130,140,144,582,600,602
+src/lib/Shop.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 111,116,118,127,146,148,172
+  s_9e83e2ba9264d5::t_20b390c6b879a9 171,178
+src/lib/GemFarming.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 39,42,116,129,133,139,214,219,247-248,259,261-262,294
+  s_9e83e2ba9264d5::t_3431bf34885f69 249-255
+  s_9e83e2ba9264d5::t_ad6e450c5f1e15 40-41,130,134,148,171-183,188,192,200,246
+src/lib/Instances/Safari.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 242-244,250,320-326
+  s_9e83e2ba9264d5::t_20b390c6b879a9 41
+src/lib/Focus/Achievements.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 191,203
+src/lib/Menu.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 885,903,905
+src/lib/Instances/BattleCafe.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 20
+src/lib/Focus/Quests.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 182
+  s_9e83e2ba9264d5::t_20b390c6b879a9 181,221
+src/lib/Hatchery.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 114,544,809,845,847
+  s_9e83e2ba9264d5::t_20b390c6b879a9 113,121
+src/lib/Focus/PokerusCure.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 109,122
+src/lib/Click.js
+  s_9e83e2ba9264d5::t_3431bf34885f69 236
+  s_9e83e2ba9264d5::t_f2efff3924faaa 80,121,133,135,194,239-246
+src/lib/Trivia.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 209-210,322-323,430-431,574-575
+tst/tests/Farm/UnlockStrategies.test.in.js
+  s_9e83e2ba9264d5::t_f2efff3924faaa 25-27,29-34,366,374,379,387,2402,2405
+tst/tests/GemFarming.test.in.js
+  s_9e83e2ba9264d5::t_47513698d7ca6e 129-130,134,295-324
+  s_9e83e2ba9264d5::t_3431bf34885f69 106,120,193,240,325-336
+  s_9e83e2ba9264d5::t_e5176076e4174e 1-2,17,19-26,30-31,78,90-94,98,102-104,109-110,113,135,138,147,151,163-164,168,177,191,204-205,210,220,232,250,282-283
+tst/tests/Triggers.test.in.js
+  s_9e83e2ba9264d5::t_47513698d7ca6e 1-53
+  s_9e83e2ba9264d5::t_3431bf34885f69 54-80
+src/lib/Farm.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 89,97
+  s_9e83e2ba9264d5::t_f2efff3924faaa 90,330,349,351,380,384,388,2130,2135,2137,2162,2168,2170,2183,2188,2190,2215,2220,2222,2255,2267,2269
+src/lib/Instances/BattleFrontier.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 39,95-96,105
+src/ComponentLoader.js
+  s_9e83e2ba9264d5::t_20b390c6b879a9 29
+tst/stubs/observable.stub.js
+  s_9e83e2ba9264d5::t_7044eb2b916ac2 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d458bd526a5eee2b3d45620f624f4a081dea68e0",
+  "prompts": {},
+  "sessions": {
+    "s_9e83e2ba9264d5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284cf-6df7-7401-a0c2-037bfecb0957",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
