@@ -51,10 +51,10 @@ class AutomationGemFarming
         Automation.Menu.AutomationButtonsDiv.appendChild(container);
         Automation.Menu.addSeparator(container);
 
-        const tooltip = "Automatically refills low gem balances"
+        const tooltip = "Automatically farms gems when their balance\n"
+                      + "falls below the configured threshold."
                       + Automation.Menu.TooltipSeparator
-                      + "Checks every gem type every 10 seconds.\n"
-                      + "The lowest balance takes priority.";
+                      + "The gem type with the lowest balance takes priority.";
         const button = Automation.Menu.addAutomationButton("Gems", this.Settings.FeatureEnabled, tooltip, container);
         button.addEventListener("click", this.__internal__toggleGemFarming.bind(this), false);
 
@@ -64,7 +64,7 @@ class AutomationGemFarming
         title.style.marginBottom = "10px";
         panel.appendChild(title);
 
-        this.__internal__addThreshold(panel, "Start farming if less than", this.Settings.Lower);
+        this.__internal__addThreshold(panel, "Start farming below", this.Settings.Lower);
         this.__internal__addThreshold(panel, "Stop farming at", this.Settings.Upper);
     }
 
@@ -73,10 +73,14 @@ class AutomationGemFarming
      */
     static __internal__addThreshold(panel, label, key)
     {
-        const tooltip = "Thresholds for every gem type."
-                      + Automation.Menu.TooltipSeparator
-                      + "If you want to farm a specific type of gem,\n"
-                      + 'use the "Focus on" feature.';
+        let tooltip = "These thresholds apply to all gem types.";
+        if (key === this.Settings.Lower)
+        {
+            tooltip += "\nSet this threshold to 0 to prevent automatic farming.";
+        }
+        tooltip += Automation.Menu.TooltipSeparator
+                 + "To farm a specific gem type,\n"
+                 + 'use the "Focus on" feature.';
 
         const row = document.createElement("label");
         row.style.display = "block";
