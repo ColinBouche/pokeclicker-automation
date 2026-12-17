@@ -1,0 +1,40 @@
+tst/tests/Utils/Route.test.in.js
+  s_66c0e6cf4b5993::t_0f202ccc63ecad 245-264
+  s_66c0e6cf4b5993::t_c237a2145d9751 244
+  s_66c0e6cf4b5993::t_925ae4ccdeea5a 265-267
+  s_66c0e6cf4b5993::t_b614254b071a65 38,268-272
+tst/tests/Utils/Gym.test.in.js
+  s_66c0e6cf4b5993::t_0f202ccc63ecad 38,151-175
+  s_66c0e6cf4b5993::t_bf094259829da0 176
+tst/tests/BattleItems.test.in.js
+  s_66c0e6cf4b5993::t_02a4d7825789fa 5-6,8,21,38,81,210-242
+src/lib/Focus.js
+  s_66c0e6cf4b5993::t_acc486990d9082 14,43-53,339-353,688-690,692
+src/lib/Utils/Route.js
+  s_66c0e6cf4b5993::t_acc486990d9082 187-188,194,278-280,371-373
+src/lib/Utils/Battle.js
+  s_66c0e6cf4b5993::t_acc486990d9082 28,53,67,71,112,114-115,119,130,174,185,198,207
+src/lib/Utils/Gym.js
+  s_66c0e6cf4b5993::t_acc486990d9082 37-40,103,110-111,160
+src/lib/BattleItems.js
+  s_66c0e6cf4b5993::t_acc486990d9082 28,89-120,194-195
+  s_66c0e6cf4b5993::t_46fbf164282af2 19
+tst/tests/Utils/Battle.test.in.js
+  s_66c0e6cf4b5993::t_02a4d7825789fa 290-305
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "382b4473e4f223e95c4c602b66876d033bb6d95f",
+  "prompts": {},
+  "sessions": {
+    "s_66c0e6cf4b5993": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284fe-bc1a-7411-905c-7b264e2000c0",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
