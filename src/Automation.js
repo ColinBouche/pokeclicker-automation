@@ -16,6 +16,7 @@ class Automation
     static GemFarming = AutomationGemFarming;
     static Hatchery = AutomationHatchery;
     static Items = AutomationItems;
+    static BattleItems = AutomationBattleItems;
     static Notifications = AutomationNotifications;
     static Menu = AutomationMenu;
     static Shop = AutomationShop;
@@ -73,6 +74,7 @@ class Automation
                     this.Farm.initialize(initStep);
                     this.Shop.initialize(initStep);
                     this.Items.initialize(initStep);
+                    this.BattleItems.initialize(initStep);
                     this.Notifications.initialize(initStep);
 
                     // 'Trivia' panel

@@ -1,0 +1,171 @@
+import "src/lib/BattleItems.js";
+import "src/lib/Triggers.js";
+import "tst/stubs/observable.stub.js";
+
+const auto = AutomationBattleItems;
+const GameConstants = {
+    GameState: { fighting: 1, gym: 2, dungeon: 3, temporaryBattle: 4, battleFrontier: 5 },
+    BATTLE_TICK: 1000, Currency: { money: 0 }, Pokerus: { Contagious: 2 }
+};
+const Battle = { enemyPokemon: observable(null), catching: observable(false) };
+const DungeonRunner = { timeBonus: observable(1), fighting: observable(false), timeLeft: observable(20000) };
+const GymRunner = { running: observable(false), timeLeft: observable(20000) };
+const TemporaryBattleRunner = { running: observable(false) };
+const BattleFrontierRunner = { started: observable(false) };
+const pokemonMap = {};
+const settings = new Map();
+const Automation = {
+    Click: { Settings: { ClickInterval: "interval" }, isFeatureActive: observable(false) },
+    Utils: { LocalStorage: {
+        getValue: key => settings.get(key),
+        setValue: (key, value) => settings.set(key, String(value)),
+        unsetValue: key => settings.delete(key)
+    } }
+};
+const player = { itemList: {}, effectList: {} };
+const ItemList = {};
+const ItemHandler = { useItem: jest.fn(name =>
+{
+    player.itemList[name](player.itemList[name]() - 1);
+    player.effectList[name](30);
+    return true;
+}) };
+const FluteEffectRunner = {
+    numActiveFlutes: () => Object.keys(auto.flutes).filter(name => player.effectList[name]()).length,
+    getLowestGem: jest.fn(() => 100),
+    removeEffect: name => { player.effectList[name](0); player.itemList[name](1); }
+};
+const game = {
+    _gameState: observable(1), statistics: { secondsPlayed: observable(0) },
+    challenges: { list: { disableBattleItems: { active: observable(false) } } },
+    party: {
+        calculatePokemonAttack: () => player.effectList.xAttack() ? 150 : 100,
+        calculateClickAttack: () => 10,
+        getPokemon: () => ({ pokerus: 2 }), hasShadowPokemon: () => false
+    },
+    badgeCase: { maxLevel: () => 100 }, breeding: { eggList: [] },
+    purifyChamber: { currentFlow: () => 0, flowNeeded: () => 1 }
+};
+const App = { game };
+const enemy = { health: observable(140), isAlive: () => enemy.health() > 0, reward: { amount: 5, currency: 0 }, exp: 1, ep: 1 };
+const used = () => ItemHandler.useItem.mock.calls.map(([name]) => name);
+
+beforeEach(() =>
+{
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    settings.clear();
+    game.breeding.eggList = [];
+    Automation.Click.isFeatureActive(false);
+    FluteEffectRunner.getLowestGem.mockImplementation(() => 100);
+    auto.managed.clear();
+    auto.enabled.clear();
+    game.gameState = 1;
+    game.party.caughtPokemon = [{ level: 100 }];
+    game.challenges.list.disableBattleItems.active(false);
+    Battle.enemyPokemon(enemy);
+    Battle.catching(false);
+    enemy.health(140);
+    for (const name of [...Object.keys(auto.items), ...Object.keys(auto.flutes)])
+    {
+        player.itemList[name] = observable(2);
+        player.effectList[name] = observable(0);
+        ItemList[name] = { multiplyBy: 1.5, getMultiplier: () => 1.1 };
+    }
+});
+afterEach(() => { auto.watcher?.dispose(); jest.useRealTimers(); });
+
+test("battle items take priority and a one-hit kill needs no attack flute", () =>
+{
+    auto.enabled = new Set(["Yellow_Flute", "xAttack", "Lucky_incense", "White_Flute"]);
+    enemy.health(105);
+    auto.update();
+    auto.update();
+    expect(used()).toEqual(["Lucky_incense", "xAttack", "White_Flute"]);
+});
+
+test("no spending for a one-hit fight, capped party, disabled clicks or finished eggs", () =>
+{
+    auto.enabled = new Set(["Lucky_egg", "xAttack", "xClick", "Red_Flute", "Black_Flute"]);
+    enemy.health(80);
+    auto.update();
+    expect(used()).toEqual([]);
+    game.party.caughtPokemon[0].level = 90;
+    game.breeding.eggList = [() => ({ isNone: () => false, canHatch: () => false })];
+    auto.update();
+    expect(used()).toEqual(["Lucky_egg", "Red_Flute"]);
+});
+
+test.each(["challenge", "empty bag"])("%s allows an effective flute fallback", reason =>
+{
+    auto.enabled = new Set(["xAttack", "Yellow_Flute"]);
+    enemy.health(105);
+    if (reason === "challenge") game.challenges.list.disableBattleItems.active(true);
+    else player.itemList.xAttack(0);
+    auto.update();
+    expect(used()).toEqual(["Yellow_Flute"]);
+});
+
+test("catch rewards are enabled only during the catch and manual flutes survive leaving", () =>
+{
+    auto.enabled = new Set(["Blue_Flute", "Token_collector", "White_Flute"]);
+    player.effectList.White_Flute(50);
+    auto.update();
+    expect(used()).toEqual([]);
+    enemy.health(0);
+    Battle.catching(true);
+    auto.update();
+    expect(used()).toEqual(["Token_collector", "Blue_Flute"]);
+    game.gameState = 0;
+    auto.update();
+    expect(player.effectList.Blue_Flute()).toBe(0);
+    expect(player.effectList.White_Flute()).toBe(50);
+});
+
+test("a new flute cannot exhaust an existing flute's gems", () =>
+{
+    auto.enabled.add("White_Flute");
+    player.effectList.Red_Flute(2);
+    FluteEffectRunner.getLowestGem.mockImplementation(name => name === "Red_Flute" ? 2 : 100);
+    auto.update();
+    expect(used()).toEqual([]);
+});
+
+test("saved settings start one watcher and disabling the last feature stops it", () =>
+{
+    settings.set("BattleItems-White_Flute", "true");
+    auto.configure();
+    jest.runAllTimers();
+    expect(used()).toEqual(["White_Flute"]);
+    auto.managed.clear();
+    settings.set("BattleItems-White_Flute", "false");
+    auto.configure();
+    expect(player.effectList.White_Flute()).toBe(0);
+    expect(Battle.enemyPokemon.listenerCount()).toBe(0);
+});
+
+test("fast clicks finish before a party attack, slow clicks can use X Attack", () =>
+{
+    auto.enabled.add("xAttack");
+    Automation.Click.isFeatureActive(true);
+    auto.update();
+    expect(used()).toEqual([]);
+    settings.set("interval", "500");
+    auto.update();
+    expect(used()).toEqual(["xAttack"]);
+});
+
+test("Time Flute stays on when its own bonus extends the timer past ten seconds", () =>
+{
+    auto.enabled = new Set(["Time_Flute", "Dowsing_machine"]);
+    game.gameState = GameConstants.GameState.dungeon;
+    auto.update();
+    expect(used()).toEqual(["Dowsing_machine"]);
+    DungeonRunner.timeLeft(9800);
+    auto.update();
+    DungeonRunner.timeBonus(1.1);
+    DungeonRunner.timeLeft(10780);
+    auto.update();
+    expect(used()).toEqual(["Dowsing_machine", "Time_Flute"]);
+    expect(player.effectList.Time_Flute()).toBeGreaterThan(0);
+});
