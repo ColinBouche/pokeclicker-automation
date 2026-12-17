@@ -139,6 +139,12 @@ class AutomationFocusShadowPurification
      */
     static __internal__captureShadowPokemons()
     {
+        // A delayed retry may fire after this focus has been paused or stopped.
+        if (this.__internal__shadowPurificationLoop === null)
+        {
+            return;
+        }
+
         // Equip the Oak item catch loadout
         Automation.Focus.__equipLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
 

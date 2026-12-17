@@ -233,8 +233,11 @@ class AutomationFocusQuests
         // Stop any gym auto-fight
         Automation.Menu.forceAutomationState(Automation.Gym.Settings.FeatureEnabled, false);
 
-        // Stop any Battle Frontier fight
-        Automation.BattleFrontier.ForceStop();
+        // Gem farming waits for the current run to finish.
+        if (!Automation.Focus.__paused)
+        {
+            Automation.BattleFrontier.ForceStop();
+        }
 
         // Re-enable other modes button
         Automation.Menu.setButtonDisabledState(Automation.Click.Settings.FeatureEnabled, false);

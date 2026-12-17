@@ -106,9 +106,17 @@ class AutomationUtilsRoute
      */
     static canMoveToRegion(region)
     {
-        // Not possible move
+        return !Automation.Utils.isInInstanceState() && this.isRegionAccessible(region);
+    }
+
+    /**
+     * @brief Checks region access without requiring the current instance to be finished
+     *
+     * @param region: The region number to check
+     */
+    static isRegionAccessible(region)
+    {
         if (isNaN(region)
-            || Automation.Utils.isInInstanceState()
             || (region > player.highestRegion())
             || (region < 0))
         {
@@ -323,6 +331,24 @@ class AutomationUtilsRoute
     }
 
     /**
+     * @brief Finds the best gym or route for a given gem type
+     *
+     * @returns The location with the highest gem rate, or null if no source is accessible
+     */
+    static findBestGemLocation(type)
+    {
+        const gym = Automation.Utils.Gym.findBestGymForFarmingType(type);
+        const route = this.findBestRouteForFarmingType(type);
+
+        // Prefer a gym on ties at the same 1/1000 precision used by both searches
+        if ((gym?.Rate > 0) && (Math.ceil(gym.Rate * 1000) >= Math.ceil(route.Rate * 1000)))
+        {
+            return gym;
+        }
+        return (route.Rate > 0) ? route : null;
+    }
+
+    /**
      * @brief Finds the best available route to farm the given @p pokemonType gems/pokemons
      *
      * The best route is the one that will give the most gems per game tick
@@ -347,7 +373,7 @@ class AutomationUtilsRoute
         for (const route of Routes.regionRoutes)
         {
             // Skip any route that we can't access
-            if (!this.canMoveToRoute(route.number, route.region, route))
+            if (!this.isRegionAccessible(route.region) || !route.isUnlocked())
             {
                 continue;
             }

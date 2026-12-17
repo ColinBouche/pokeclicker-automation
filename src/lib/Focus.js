@@ -39,10 +39,24 @@ class AutomationFocus
         }
     }
 
+    /**
+     * @brief Suspends or resumes Focus on without changing the saved preference
+     *
+     * @param paused: True while gem farming controls movement
+     */
+    static setPaused(paused)
+    {
+        this.__paused = paused;
+        Automation.Menu.setButtonDisabledState(this.Settings.FeatureEnabled, paused, "Gem farming in progress");
+        this.__internal__focusSelectElem.disabled = paused;
+        this.__internal__toggleFocus();
+    }
+
     /******************************************************************************\
     |***    Focus specific members, should only be used by focus sub-classes    ***|
     \******************************************************************************/
 
+    static __paused = false;
     static __noFunctionalityRefresh = -1;
     static __pokeballToUseSelectElem = null;
 
@@ -111,7 +125,7 @@ class AutomationFocus
     {
         const menuWatcher = setInterval(function()
             {
-                if (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "false")
+                if (this.__paused || (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "false"))
                 {
                     clearInterval(menuWatcher);
                     return;
@@ -143,18 +157,15 @@ class AutomationFocus
             return;
         }
 
-        const bestGym = Automation.Utils.Gym.findBestGymForFarmingType(gemType);
-        const bestRoute = Automation.Utils.Route.findBestRouteForFarmingType(gemType);
-
-        // Compare with a 1/1000 precision
-        if ((bestGym !== null) && (Math.ceil(bestGym.Rate * 1000) >= Math.ceil(bestRoute.Rate * 1000)))
+        const destination = Automation.Utils.Route.findBestGemLocation(gemType);
+        if (destination?.Town)
         {
-            Automation.Utils.Route.moveToTown(bestGym.Town);
-            this.__enableAutoGymFight(bestGym.Name);
+            Automation.Utils.Route.moveToTown(destination.Town);
+            this.__enableAutoGymFight(destination.Name);
         }
-        else
+        else if (destination)
         {
-            Automation.Utils.Route.moveToRoute(bestRoute.Route, bestRoute.Region);
+            Automation.Utils.Route.moveToRoute(destination.Route, destination.Region);
         }
     }
 
@@ -381,7 +392,7 @@ class AutomationFocus
             enable = (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true");
         }
 
-        if (enable)
+        if (enable && !this.__paused)
         {
             // Only set a loop if there is none active
             if (this.__internal__focusLoop === null)
