@@ -51,6 +51,16 @@ class AutomationFocus
         return null;
     }
 
+    static __internal__refreshFarmingLocation()
+    {
+        const focus = this.__internal__activeFocus;
+        if (!focus || this.__paused || Automation.Utils.isInInstanceState()) return;
+        if (["XP", "Gold", "DungeonTokens"].includes(focus.id) || focus.id.endsWith("Gems"))
+        {
+            focus.run();
+        }
+    }
+
     /**
      * @brief Suspends or resumes Focus on without changing the saved preference
      *
@@ -341,11 +351,12 @@ class AutomationFocus
             "Include battle item and flute attack bonuses", this.Settings.AttackBonuses,
             "Rank farming locations using the maximum attack available\nfrom selected battle items and flutes.",
             generalTabContainer);
-        const updateAttackSetting = () =>
+        const updateAttackSetting = event =>
         {
             const disabled = Automation.Utils.LocalStorage.getValue(Automation.BattleItems.featureKey) !== "true";
             Automation.Menu.setButtonDisabledState(this.Settings.AttackBonuses, disabled, "Enable Battle Items first");
             this.__internal__lastFocusData = null;
+            if (event) this.__internal__refreshFarmingLocation();
         };
         document.getElementById(Automation.BattleItems.featureKey).addEventListener("click", updateAttackSetting);
         attackToggle.addEventListener("click", updateAttackSetting);

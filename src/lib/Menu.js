@@ -1508,7 +1508,7 @@ class AutomationMenu
                 top: 0px;
                 right: calc(100% - 12px);
                 width: 30px;
-                height: 40px;
+                height: 37px;
             }
             .automation-arrow-container-div:hover .automation-arrow-div
             {
