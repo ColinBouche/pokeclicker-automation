@@ -184,13 +184,14 @@ class AutomationUtilsRoute
             return;
         }
 
-        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack();
+        const bonuses = Automation.Focus?.farmingAttackBonuses();
+        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack(false, bonuses);
 
         // In case click attack is 0, use the pokemon attack instead (no-click challenge)
         let playerSingleAttackByRegion;
         if (playerClickAttack == 0)
         {
-            playerSingleAttackByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack);
+            playerSingleAttackByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack, bonuses);
         }
         else
         {
@@ -274,8 +275,9 @@ class AutomationUtilsRoute
         let bestRouteRegion = 0;
         let bestRouteIncome = 0;
 
-        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack();
-        const totalAtkPerSecondByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack);
+        const bonuses = Automation.Focus?.farmingAttackBonuses();
+        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack(false, bonuses);
+        const totalAtkPerSecondByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack, bonuses);
         const catchTimeTicks = App.game.pokeballs.calculateCatchTime(ballTypeToUse) / 50;
 
         // The bonus is the same, no matter the amount
@@ -366,8 +368,9 @@ class AutomationUtilsRoute
         let bestRouteRegion = 0;
         let bestRouteRate = 0;
 
-        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack();
-        const totalAtkPerSecondByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack);
+        const bonuses = Automation.Focus?.farmingAttackBonuses();
+        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack(false, bonuses);
+        const totalAtkPerSecondByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack, bonuses);
 
         // Fortunately routes are sorted by attack
         for (const route of Routes.regionRoutes)

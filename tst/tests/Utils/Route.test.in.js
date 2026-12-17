@@ -35,6 +35,7 @@ class Automation
 }
 
 // Stub the calculateClickAttack method
+const calculateClickAttack = Automation.Utils.Battle.calculateClickAttack;
 Automation.Utils.Battle.calculateClickAttack = function() { return App.game.party.calculateClickAttack(); };
 
 // Load some pokémons
@@ -239,4 +240,33 @@ describe(`${AutomationTestUtils.categoryPrefix}Check findBestRouteForFarmingType
         expect(result.Region).toEqual(testCase.expectedHigherRoute[0]);
         expect(result.Route).toEqual(testCase.expectedHigherRoute[1]);
     });
+});
+
+test.each([
+    ["Experience", () => Automation.Utils.Route.moveToBestRouteForExp()],
+    ["Dungeon Tokens", () => Automation.Utils.Route.moveToHighestDungeonTokenIncomeRoute(GameConstants.Pokeball.Ultraball)]
+])("%s farming updates its route when projected attacks change", (_, move) =>
+{
+    player.region = 0;
+    const battle = Automation.Utils.Battle;
+    const stub = battle.calculateClickAttack;
+    battle.calculateClickAttack = calculateClickAttack;
+    let bonuses = null;
+    Automation.Focus = { farmingAttackBonuses: () => bonuses };
+    try
+    {
+        move();
+        const original = player.route;
+        bonuses = { clickAttack: 1.65, pokemonAttack: 1, gemTypes: new Set() };
+        move();
+        expect(player.route).not.toBe(original);
+        bonuses = null;
+        move();
+        expect(player.route).toBe(original);
+    }
+    finally
+    {
+        battle.calculateClickAttack = stub;
+        delete Automation.Focus;
+    }
 });

@@ -34,9 +34,10 @@ class AutomationUtilsGym
         let bestGymTown = null;
         let bestGymRate = 0;
 
-        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack();
-        const magikarpPlayerClickAttack = Automation.Utils.Battle.calculateClickAttack(true);
-        const totalAtkPerSecondByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack);
+        const bonuses = Automation.Focus?.farmingAttackBonuses();
+        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack(false, bonuses);
+        const magikarpPlayerClickAttack = Automation.Utils.Battle.calculateClickAttack(true, bonuses);
+        const totalAtkPerSecondByRegion = Automation.Utils.Battle.getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack, bonuses);
 
         for (const gymData of this.__internal__gymGemTypeMap.get(pokemonType))
         {
@@ -99,15 +100,15 @@ class AutomationUtilsGym
      *          @c bestGym is the best gym name
      *          @c bestGymTown is the best gym town name
      */
-    static findBestGymForMoney()
+    static findBestGymForMoney(bonuses = Automation.Focus?.farmingAttackBonuses())
     {
         // Move to the best Gym
         let bestGym = null;
         let bestGymTown = null;
         let bestGymRatio = 0;
 
-        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack();
-        const magikarpPlayerClickAttack = Automation.Utils.Battle.calculateClickAttack(true);
+        const playerClickAttack = Automation.Utils.Battle.calculateClickAttack(false, bonuses);
+        const magikarpPlayerClickAttack = Automation.Utils.Battle.calculateClickAttack(true, bonuses);
 
         for (const key of Object.keys(GymList))
         {
@@ -156,7 +157,7 @@ class AutomationUtilsGym
                 (count, pokemon) =>
                 {
                     const partyAttack =
-                        Automation.Utils.Battle.calculatePokemonAttack(pokemonMap[pokemon.name].type[0], townRegion, weatherType);
+                        Automation.Utils.Battle.calculatePokemonAttack(pokemonMap[pokemon.name].type[0], townRegion, weatherType, bonuses);
                     const nbGameTickToDefeat = Automation.Utils.Battle.getGameTickCountNeededToDefeatPokemon(
                         pokemon.maxHealth, currentGymClickAttack, partyAttack);
 
