@@ -3,7 +3,7 @@ import "src/lib/GemFarming.js";
 
 // Focus only needs the selected task for these tests.
 const AutomationFocusAchievements = {};
-const AutomationFocusQuests = {};
+import "src/lib/Focus/Quests.js";
 const AutomationFocusPokerusCure = {};
 const AutomationFocusShadowPurification = {};
 import "src/lib/Focus.js";
@@ -35,6 +35,7 @@ const Automation = {
     InitSteps: { BuildMenu: 0, Finalize: 1 },
     Utils: {
         Route: route,
+        isInstanceOf: (quest, type) => quest === type,
         isInInstanceState: () => [states.dungeon, states.battleFrontier].includes(game.gameState),
         Battle: {
             calculateClickAttack: () => 1,
@@ -42,11 +43,11 @@ const Automation = {
             getGameTickCountNeededToDefeatPokemon: () => 1
         },
         Gym: { findBestGymForFarmingType: type => type === 1 ? gym : null },
-        LocalStorage: { getValue: key => settings.get(key) }
+        LocalStorage: { getValue: key => settings.get(key), setValue: (key, value) => settings.set(key, String(value)) }
     },
     Gym: { Settings: { FeatureEnabled: "gym" }, GymSelectElem: {}, startAutoFight: jest.fn() },
     Dungeon: { Settings: { FeatureEnabled: "dungeon" }, stopAfterThisRun: jest.fn() },
-    BattleFrontier: { Settings: { FeatureEnabled: "frontier" } },
+    BattleFrontier: { Settings: { FeatureEnabled: "frontier" }, ForceStop: jest.fn() },
     Menu: {
         forceAutomationState: jest.fn((key, value) => settings.set(key, String(value))),
         setButtonDisabledState: jest.fn()
@@ -191,6 +192,7 @@ test("cancelling before a Frontier loss leaves the player in the lobby", () =>
     farming.initialize(Automation.InitSteps.Finalize);
     settings.set(farming.Settings.FeatureEnabled, "false");
     farming.initialize(Automation.InitSteps.Finalize);
+    expect(Automation.Focus.setPaused).toHaveBeenLastCalledWith(false);
     BattleFrontierRunner.started.mockReturnValue(false);
     jest.advanceTimersByTime(50);
     expect(game.battleFrontier.leave).not.toHaveBeenCalled();
@@ -226,4 +228,52 @@ test("Focus stays paused during refills and resumes once with its saved preferen
     expect(task.run).toHaveBeenCalledTimes(2);
     expect(settings.get(Automation.Focus.Settings.FeatureEnabled)).toBe("true");
     Automation.Focus.__internal__toggleFocus(false);
+});
+
+test("lowering the start threshold releases Quests before a Frontier loss", () =>
+{
+    game.gameState = states.battleFrontier;
+    BattleFrontierRunner.started.mockReturnValue(true);
+    let quest = "ClearBattleFrontierQuest";
+    const task = {
+        id: "Quests",
+        run: () => AutomationFocusQuests.__internal__workOnQuest([quest]),
+        refreshRateAsMs: 1000
+    };
+    Automation.Focus.__internal__functionalities = [task];
+    Automation.Focus.__internal__focusSelectElem.value = task.id;
+    settings.set(Automation.Focus.Settings.FeatureEnabled, "true");
+    Automation.Focus.initialize(Automation.InitSteps.Finalize);
+    farming.initialize(Automation.InitSteps.Finalize);
+
+    const input = { style: {} };
+    const row = { style: {}, classList: { add() {} }, setAttribute() {}, appendChild() {} };
+    const documentStub = { createElement: tag => tag === "input" ? input : row };
+    global.document = documentStub;
+    try
+    {
+        farming.__internal__addThreshold(row, "Start farming below", farming.Settings.Lower);
+        input.valueAsNumber = 150;
+        input.onchange();
+        jest.advanceTimersByTime(10000);
+        expect(Automation.Focus.__internal__focusSelectElem.disabled).toBe(true);
+
+        input.valueAsNumber = 50;
+        input.onchange();
+        expect(Automation.Focus.__internal__focusSelectElem.disabled).toBe(false);
+        expect(game.battleFrontier.leave).not.toHaveBeenCalled();
+        expect(Automation.BattleFrontier.ForceStop).not.toHaveBeenCalled();
+
+        quest = "DefeatPokemonsQuest";
+        jest.advanceTimersByTime(1000);
+        expect(Automation.BattleFrontier.ForceStop).toHaveBeenCalledTimes(1);
+        expect(route.moveToRoute).not.toHaveBeenCalled();
+    }
+    finally
+    {
+        delete global.document;
+        settings.set(Automation.Focus.Settings.FeatureEnabled, "false");
+        Automation.Focus.__internal__toggleFocus(false);
+        Automation.Focus.__internal__focusSelectElem.value = "XP";
+    }
 });
