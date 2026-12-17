@@ -104,7 +104,17 @@ class AutomationGemFarming
                     Automation.Notifications.sendWarningNotif("Use whole numbers with 0 ≤ lower < upper.", "Gems");
                     return;
                 }
+                // Rebuild pending requests when the player lowers the start threshold.
+                // Balance increases alone must still refill to the stop threshold.
+                if ((key === this.Settings.Lower) && (value < Number(storage.getValue(key))))
+                {
+                    this.__internal__needed.clear();
+                }
                 storage.setValue(key, value);
+                if (this.__internal__scanTimer !== null)
+                {
+                    this.__internal__scan();
+                }
             }.bind(this);
         row.appendChild(input);
     }
@@ -187,6 +197,13 @@ class AutomationGemFarming
         // A later scan can change the target while the same fight is still running.
         if (this.__internal__moveTimer !== null)
         {
+            // No trip to undo yet. Give control back without waiting for a loss.
+            if (!destination && !this.__internal__origin)
+            {
+                this.__internal__clearMoveTimer();
+                this.__internal__active = false;
+                Automation.Focus.setPaused(false);
+            }
             return;
         }
 
@@ -215,6 +232,13 @@ class AutomationGemFarming
         this.__internal__tryMove();
     }
 
+    static __internal__clearMoveTimer()
+    {
+        clearInterval(this.__internal__moveTimer);
+        this.__internal__moveTimer = null;
+        this.__internal__enemy = null;
+    }
+
     /**
      * @brief Moves to the latest destination once the current battle or instance has ended
      */
@@ -228,11 +252,7 @@ class AutomationGemFarming
                 return;
             }
 
-            // Stay in the lobby if the request was cancelled before we moved.
-            if (this.__internal__destination || this.__internal__origin)
-            {
-                App.game.battleFrontier.leave();
-            }
+            App.game.battleFrontier.leave();
         }
         else if (App.game.gameState === states.fighting)
         {
@@ -247,9 +267,7 @@ class AutomationGemFarming
             return;
         }
 
-        clearInterval(this.__internal__moveTimer);
-        this.__internal__moveTimer = null;
-        this.__internal__enemy = null;
+        this.__internal__clearMoveTimer();
         Automation.Menu.forceAutomationState(Automation.Dungeon.Settings.FeatureEnabled, false);
 
         const destination = this.__internal__destination;
