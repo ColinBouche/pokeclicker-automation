@@ -1,22 +1,7 @@
 class AutomationBattleItems
 {
-    static items = {
-        xClick: "Boost Auto Attack clicks when it saves a hit.",
-        xAttack: "Boost Pokémon attack when it saves a hit.",
-        Lucky_egg: "Boost experience while a Pokémon is below the level cap.",
-        Lucky_incense: "Boost money rewards from battles and gyms.",
-        Token_collector: "Boost Dungeon Tokens during a catch attempt.",
-        Dowsing_machine: "Boost dungeon loot and held item drops on routes."
-    };
-
-    static flutes = {
-        Black_Flute: "Boost Auto Attack clicks when it saves a hit.",
-        Yellow_Flute: "Boost Pokémon attack when it saves a hit.",
-        Time_Flute: "Extend a battle timer below 10 seconds or boost Flow while charging the Purify Chamber.",
-        Red_Flute: "Boost egg steps while eggs still need steps.",
-        White_Flute: "Boost shiny rolls on routes and in dungeons.",
-        Blue_Flute: "Boost EVs during eligible catch attempts."
-    };
+    static items = ["xAttack", "xClick", "Lucky_egg", "Token_collector", "Dowsing_machine", "Lucky_incense"];
+    static flutes = ["Yellow_Flute", "Black_Flute", "Time_Flute", "Red_Flute", "White_Flute", "Blue_Flute"];
 
     static featureKey = "BattleItems-Enabled";
     static enabled = new Set();
@@ -46,21 +31,25 @@ class AutomationBattleItems
             for (const [label, group] of [["Battle Items", this.items], ["Flutes", this.flutes]])
             {
                 const tab = menu.addTabElement(panel, label, "automationBattleItemsSettings");
-                for (const [name, tooltip] of Object.entries(group))
+                for (const name of group)
                 {
+                    const item = ItemList[name];
                     const key = "BattleItems-" + name;
                     storage.setDefaultValue(key, false);
                     const row = document.createElement("div");
                     row.style.cssText = "display:flex;align-items:center;gap:8px;padding:3px 0";
-                    row.classList.add("hasAutomationTooltip", "toggleAutomationTooltip");
-                    row.setAttribute("automation-tooltip-text", tooltip);
+                    row.classList.add("hasAutomationTooltip", "toggleAutomationTooltip", "battleItemTooltip");
+                    // Flute descriptions include the current achievement bonus.
+                    const refreshTooltip = () => row.setAttribute("automation-tooltip-text", item.getDescription());
+                    refreshTooltip();
+                    row.addEventListener("mouseenter", refreshTooltip);
                     const icon = document.createElement("img");
-                    icon.src = ItemList[name].image;
+                    icon.src = item.image;
                     icon.height = 25;
                     icon.alt = "";
                     const button = menu.addLocalStorageBoundToggleButton(key);
                     button.addEventListener("click", () => this.configure());
-                    row.append(button, icon, ItemList[name].displayName);
+                    row.append(button, icon, item.displayName);
                     tab.appendChild(row);
                 }
             }
@@ -73,7 +62,7 @@ class AutomationBattleItems
 
     static selectedNames()
     {
-        const names = [...Object.keys(this.items), ...Object.keys(this.flutes)];
+        const names = [...this.items, ...this.flutes];
         return names.filter(name => Automation.Utils.LocalStorage.getValue("BattleItems-" + name) === "true");
     }
 
@@ -83,7 +72,7 @@ class AutomationBattleItems
         this.enabled = new Set(storage.getValue(this.featureKey) === "true" ? this.selectedNames() : []);
         this.watcher?.dispose();
         this.watcher = null;
-        for (const name of Object.keys(this.flutes))
+        for (const name of this.flutes)
         {
             if (storage.getValue("BattleItems-Managed-" + name) === "true") this.managed.add(name);
         }
@@ -123,7 +112,7 @@ class AutomationBattleItems
         const enemy = Battle.enemyPokemon();
         const fighting = enemy?.isAlive() && (route || gym || temporary || frontier || (dungeon && DungeonRunner.fighting()));
         const catching = (route || dungeon || temporary) && Battle.catching() && enemy && !enemy.isAlive();
-        const needed = new Set();
+        const attackFlutes = new Set();
         const want = name => this.enabled.has(name);
         const use = name =>
         {
@@ -143,23 +132,27 @@ class AutomationBattleItems
                 use("Lucky_egg");
             if ((enemy.reward.currency === GameConstants.Currency.money && enemy.reward.amount > 0)
                 || (gym && GymBattle.gym.moneyReward > 0)) use("Lucky_incense");
-            this.planDamage(enemy, frontier, needed, use);
+            this.planDamage(enemy, frontier, attackFlutes, use);
         }
 
+        // A Set preserves activation order when gems are too low to run every flute.
+        const needed = new Set();
+        if (want("Time_Flute"))
+        {
+            const timer = dungeon ? DungeonRunner : gym ? GymRunner : temporary ? TemporaryBattleRunner : null;
+            const chamber = game.purifyChamber;
+            if ((timer && (attackFlutes.size > 0 || timer.timeLeft() / timer.timeBonus() < 10000))
+                || (fighting && enemy.exp > 0 && chamber.currentFlow() < chamber.flowNeeded()
+                    && game.party.hasShadowPokemon() && PurifyChamber.requirements.isCompleted()))
+                needed.add("Time_Flute");
+        }
+
+        for (const flute of attackFlutes) needed.add(flute);
         if (route || dungeon) needed.add("White_Flute");
         if (catching && want("Blue_Flute") && enemy.ep > 0
             && game.party.getPokemon(enemy.id)?.pokerus >= GameConstants.Pokerus.Contagious) needed.add("Blue_Flute");
         if (fighting && !temporary && want("Red_Flute")
             && game.breeding.eggList.some(slot => !slot().isNone() && !slot().canHatch())) needed.add("Red_Flute");
-        if (want("Time_Flute"))
-        {
-            const timer = dungeon ? DungeonRunner : gym ? GymRunner : temporary ? TemporaryBattleRunner : null;
-            const chamber = game.purifyChamber;
-            if ((timer && timer.timeLeft() / timer.timeBonus() < 10000)
-                || (fighting && enemy.exp > 0 && chamber.currentFlow() < chamber.flowNeeded()
-                    && game.party.hasShadowPokemon() && PurifyChamber.requirements.isCompleted()))
-                needed.add("Time_Flute");
-        }
 
         this.stopUnusedFlutes(needed);
         for (const name of needed)
@@ -167,7 +160,7 @@ class AutomationBattleItems
             if (!want(name) || player.effectList[name]() || !player.itemList[name]()) continue;
             const cost = FluteEffectRunner.numActiveFlutes() + 1;
             // Each additional flute raises the cost of every active flute.
-            if (Object.keys(this.flutes).some(other => (other === name || player.effectList[other]())
+            if (this.flutes.some(other => (other === name || player.effectList[other]())
                 && FluteEffectRunner.getLowestGem(other) <= cost)) continue;
             if (ItemHandler.useItem(name, 1))
             {
