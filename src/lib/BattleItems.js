@@ -201,65 +201,85 @@ class AutomationBattleItems
         }
     }
 
+    // Find the first party tick by which combined damage is lethal. The
+    // clicks between that tick and the previous one may finish the fight first.
+    static defeatTime(hp, click, attack, interval, nextAttack)
+    {
+        if (!attack) return click ? Math.ceil(hp / click) * interval : Infinity;
+        const tick = GameConstants.BATTLE_TICK;
+        let low = 0;
+        let high = Math.ceil(hp / attack) - 1;
+        if (!click) return nextAttack + high * tick;
+        while (low < high)
+        {
+            const mid = Math.floor((low + high) / 2);
+            const clicks = Math.floor((nextAttack + mid * tick) / interval);
+            if ((mid + 1) * attack + clicks * click >= hp) high = mid;
+            else low = mid + 1;
+        }
+        const partyTime = nextAttack + low * tick;
+        const clickTime = Math.ceil((hp - low * attack) / click) * interval;
+        return Math.min(partyTime, clickTime);
+    }
+
     static planDamage(enemy, frontier, needed, use)
     {
+        if (!["xClick", "xAttack", "Black_Flute", "Yellow_Flute"].some(name => this.enabled.has(name))) return;
+
         const party = App.game.party;
         const hp = enemy.health();
         const clicking = !frontier && Automation.Click.isFeatureActive();
-        const attacks = [
-            ["xClick", "Black_Flute", () => clicking ? party.calculateClickAttack() : 0],
-            ["xAttack", "Yellow_Flute", () => frontier
-                ? party.calculatePokemonAttack(enemy.type1, enemy.type2, true, GameConstants.Region.none, false, false, WeatherType.Clear)
-                : party.calculatePokemonAttack(enemy.type1, enemy.type2)]
-        ];
-        if (!attacks.some(([item, flute]) => this.enabled.has(item) || this.enabled.has(flute))) return;
-
-        // Discount our own flute so its bonus doesn't cause repeated on/off cycles.
-        const damage = ([, flute, calculate]) => calculate() /
-            (this.managed.has(flute) && player.effectList[flute]() ? ItemList[flute].getMultiplier() : 1);
-        const values = attacks.map(damage);
-        if (values[0] >= hp || (!clicking && values[1] >= hp)) return;
-
         const interval = Math.max(50, Number(Automation.Utils.LocalStorage.getValue(Automation.Click.Settings.ClickInterval)) || 50);
-        const clicksPerAttack = clicking ? Math.floor(GameConstants.BATTLE_TICK / interval) : 0;
-        const savesHit = (index, bonus) =>
-        {
-            const attack = values[index];
-            if (attack <= 0) return false;
-            const boostedHits = Math.ceil(hp / (attack * bonus));
-            if (boostedHits >= Math.ceil(hp / attack)) return false;
+        const state = App.game.gameState;
+        const states = GameConstants.GameState;
+        const battle = state === states.gym ? GymBattle : state === states.dungeon ? DungeonBattle
+            : state === states.temporaryBattle ? TemporaryBattleBattle : Battle;
+        const nextAttack = GameConstants.BATTLE_TICK - battle.counter;
+        const click = clicking ? party.calculateClickAttack() : 0;
+        const attack = frontier
+            ? party.calculatePokemonAttack(enemy.type1, enemy.type2, true, GameConstants.Region.none, false, false, WeatherType.Clear)
+            : party.calculatePokemonAttack(enemy.type1, enemy.type2);
 
-            // Even a single lethal party hit can be slower than several clicks.
-            if (index === 0 && values[1] >= hp)
+        // Compare complete combinations before spending either item. A managed
+        // flute can be removed, while manual effects stay in the base damage.
+        const options = (damage, item, flute, round) =>
+        {
+            const managed = this.managed.has(flute) && player.effectList[flute]();
+            const base = managed ? damage / ItemList[flute].getMultiplier() : damage;
+            const choices = [{ damage: base }];
+            if (!damage) return choices;
+            if (this.enabled.has(item) && !App.game.challenges.list.disableBattleItems.active()
+                && !player.effectList[item]() && player.itemList[item]() > 0)
             {
-                const state = App.game.gameState;
-                const states = GameConstants.GameState;
-                const battle = state === states.gym ? GymBattle : state === states.dungeon ? DungeonBattle
-                    : state === states.temporaryBattle ? TemporaryBattleBattle : Battle;
-                return boostedHits * interval < GameConstants.BATTLE_TICK - battle.counter;
+                choices.push({ damage: base * ItemList[item].multiplyBy, item });
             }
-            return true;
+            if (this.enabled.has(flute) && (managed || (!player.effectList[flute]() && player.itemList[flute]() > 0
+                && FluteEffectRunner.getLowestGem(flute) > 1)))
+            {
+                const bonus = ItemList[flute].getMultiplier();
+                choices.push(...choices.map(choice => ({ ...choice, damage: choice.damage * bonus, flute })));
+            }
+            return choices.map(choice => ({ ...choice, damage: round(choice.damage) }));
         };
-        const clicksFinishFirst = () => clicksPerAttack * values[0] >= hp;
-        for (const [index, [item]] of attacks.entries())
+        const clicks = options(click, "xClick", "Black_Flute", Math.floor);
+        const attacks = options(attack, "xAttack", "Yellow_Flute", Math.round);
+        let best = null;
+        for (const c of clicks)
         {
-            if (item === "xAttack" && clicksFinishFirst()) continue;
-            if (savesHit(index, ItemList[item].multiplyBy) && use(item))
+            for (const a of attacks)
             {
-                values[index] = damage(attacks[index]);
-                if (values[0] >= hp) return;
+                const time = this.defeatTime(hp, c.damage, a.damage, interval, nextAttack);
+                const items = [c.item, a.item].filter(Boolean);
+                const flutes = [c.flute, a.flute].filter(Boolean);
+                // Prefer battle items over flutes, then the fewest consumables.
+                if (!best || time < best.time || (time === best.time && (flutes.length < best.flutes.length
+                    || (flutes.length === best.flutes.length && items.length < best.items.length))))
+                {
+                    best = { time, items, flutes };
+                }
             }
         }
-        for (const [index, [, flute]] of attacks.entries())
-        {
-            if (flute === "Yellow_Flute" && clicksFinishFirst()) continue;
-            const bonus = ItemList[flute].getMultiplier();
-            if (this.enabled.has(flute) && savesHit(index, bonus))
-            {
-                needed.add(flute);
-                if (values[index] * bonus >= hp && (player.effectList[flute]()
-                    || (player.itemList[flute]() && FluteEffectRunner.getLowestGem(flute) > FluteEffectRunner.numActiveFlutes() + 1))) break;
-            }
-        }
+        for (const item of best.items) use(item);
+        for (const flute of best.flutes) needed.add(flute);
     }
 }
