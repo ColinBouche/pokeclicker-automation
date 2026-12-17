@@ -2,7 +2,10 @@ import "src/lib/BattleItems.js";
 import "src/lib/Triggers.js";
 import "tst/stubs/observable.stub.js";
 
+const AutomationFocusAchievements = {}, AutomationFocusQuests = {}, AutomationFocusPokerusCure = {}, AutomationFocusShadowPurification = {};
+import "src/lib/Focus.js";
 const auto = AutomationBattleItems;
+const PokemonType = { Grass: 1, Dark: 2, Fire: 3 };
 const GameConstants = {
     GameState: { fighting: 1, gym: 2, dungeon: 3, temporaryBattle: 4, battleFrontier: 5 },
     BATTLE_TICK: 1000, Currency: { money: 0 }, Pokerus: { Contagious: 2 }
@@ -15,6 +18,7 @@ const BattleFrontierRunner = { started: observable(false) };
 const pokemonMap = {};
 const settings = new Map();
 const Automation = {
+    BattleItems: auto,
     Click: { Settings: { ClickInterval: "interval" }, isFeatureActive: observable(false) },
     Utils: { LocalStorage: {
         getValue: key => settings.get(key),
@@ -31,6 +35,7 @@ const ItemHandler = { useItem: jest.fn(name =>
     return true;
 }) };
 const FluteEffectRunner = {
+    activeGemTypes: () => [],
     numActiveFlutes: () => auto.flutes.filter(name => player.effectList[name]()).length,
     getLowestGem: jest.fn(() => 100),
     removeEffect: name => { player.effectList[name](0); player.itemList[name](1); }
@@ -73,7 +78,7 @@ beforeEach(() =>
     {
         player.itemList[name] = observable(2);
         player.effectList[name] = observable(0);
-        ItemList[name] = { multiplyBy: 1.5, getMultiplier: () => 1.1 };
+        ItemList[name] = { gemTypes: [], multiplyBy: 1.5, getMultiplier: () => 1.1 };
     }
 });
 afterEach(() => { auto.watcher?.dispose(); jest.useRealTimers(); });
@@ -201,4 +206,37 @@ test.each([
     FluteEffectRunner.getLowestGem.mockImplementation(name => name === "Time_Flute" ? gems : 100);
     auto.update();
     expect(used()).toEqual(expected);
+});
+
+test("Focus needs both switches and estimates selected attacks without consuming anything", () =>
+{
+    auto.enabled = new Set(["xAttack", "xClick", "Yellow_Flute", "Black_Flute", "Red_Flute"]);
+    ItemList.Yellow_Flute.gemTypes = ["Grass"];
+    ItemList.Black_Flute.gemTypes = ["Dark"];
+    ItemList.Red_Flute.gemTypes = ["Fire"];
+    settings.set(auto.featureKey, "true");
+    expect(AutomationFocus.farmingAttackBonuses()).toBeNull();
+    settings.set(AutomationFocus.Settings.AttackBonuses, "true");
+    const bonuses = AutomationFocus.farmingAttackBonuses();
+    expect(bonuses.clickAttack).toBeCloseTo(1.65);
+    expect(bonuses.pokemonAttack).toBeCloseTo(1.65);
+    expect(bonuses.gemTypes).toEqual(new Set([1, 2, 3]));
+    settings.set(auto.featureKey, "false");
+    expect(AutomationFocus.farmingAttackBonuses()).toBeNull();
+    expect(used()).toEqual([]);
+});
+
+test("projected damage excludes live, unavailable, unselected and challenge-blocked bonuses", () =>
+{
+    auto.enabled = new Set(["xAttack", "xClick", "Black_Flute", "Yellow_Flute"]);
+    player.effectList.xClick(10);
+    player.itemList.xAttack(0);
+    player.effectList.Black_Flute(30);
+    ItemList.Red_Flute.gemTypes = ["Fire"];
+    FluteEffectRunner.getLowestGem.mockImplementation(() => 2);
+    const base = { clickAttack: 1, pokemonAttack: 1, gemTypes: new Set() };
+    expect(auto.projectedAttackBonuses()).toEqual(base);
+    player.itemList.xAttack(3);
+    game.challenges.list.disableBattleItems.active(true);
+    expect(auto.projectedAttackBonuses()).toEqual(base);
 });

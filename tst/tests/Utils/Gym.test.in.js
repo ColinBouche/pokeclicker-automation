@@ -35,6 +35,7 @@ class Automation
 }
 
 // Stub the calculateClickAttack method
+const calculateClickAttack = Automation.Utils.Battle.calculateClickAttack;
 Automation.Utils.Battle.calculateClickAttack = function() { return App.game.party.calculateClickAttack(); };
 
 // Load some pokémons
@@ -146,4 +147,30 @@ describe(`${AutomationTestUtils.categoryPrefix}Check findBestGymForFarmingType()
         expect(result).not.toBe(null);
         expect(result.Name).toEqual(testCase.expectedHigherGym);
     });
+});
+
+test("money farming prefers a higher reward when projected clicks can one-shot both gyms", () =>
+{
+    const originalGyms = GymList;
+    const battle = Automation.Utils.Battle;
+    const stub = battle.calculateClickAttack;
+    battle.calculateClickAttack = calculateClickAttack;
+    try
+    {
+        const click = battle.calculateClickAttack();
+        GymList = {
+            easy: new Gym("Brock", "Pewter City", [new GymPokemon("Geodude", click, 12)]),
+            hard: new Gym("Misty", "Cerulean City", [new GymPokemon("Staryu", click + 1, 18)])
+        };
+        GymList.easy.moneyReward = 100;
+        GymList.hard.moneyReward = 150;
+        const bonuses = { clickAttack: 1.5, pokemonAttack: 1, gemTypes: new Set() };
+        expect(Automation.Utils.Gym.findBestGymForMoney().bestGym).toBe("easy");
+        expect(Automation.Utils.Gym.findBestGymForMoney(bonuses).bestGym).toBe("hard");
+    }
+    finally
+    {
+        GymList = originalGyms;
+        battle.calculateClickAttack = stub;
+    }
 });

@@ -287,3 +287,19 @@ describe(`${AutomationTestUtils.categoryPrefix}Check getPlayerWorstPokemonAttack
         expect(result).toEqual(expectedResult);
     });
 });
+
+test("farming estimates boost click and party damage without changing live attacks", () =>
+{
+    const battle = Automation.Utils.Battle;
+    const bonuses = { clickAttack: 1.65, pokemonAttack: 1.5, gemTypes: new Set() };
+    const region = GameConstants.Region.kanto;
+    const attack = () => battle.calculatePokemonAttack(PokemonType.Normal, region, WeatherType.Clear);
+    const base = attack();
+    expect(battle.calculateClickAttack(false, bonuses)).toBe(0);
+    Automation.Click.__internal__autoClickLoop = "dummy";
+    const click = battle.calculateClickAttack();
+    expect(battle.calculateClickAttack(false, bonuses)).toBeGreaterThan(click * 1.64);
+    expect(battle.getPlayerWorstPokemonAttack(region, bonuses)).toBeGreaterThan(battle.getPlayerWorstPokemonAttack(region) * 1.49);
+    expect(attack()).toBe(base);
+    expect(battle.calculateClickAttack()).toBe(click);
+});

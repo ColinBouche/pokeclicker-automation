@@ -16,7 +16,7 @@ class AutomationBattleItems
             const storage = Automation.Utils.LocalStorage;
             const container = document.createElement("div");
             menu.AutomationButtonsDiv.appendChild(container);
-            menu.addSeparator(container);
+            container.style.paddingTop = "8px";
 
             // Preserve selections made before the master switch was introduced.
             storage.setDefaultValue(this.featureKey, this.selectedNames().length > 0);
@@ -25,6 +25,7 @@ class AutomationBattleItems
             master.addEventListener("click", () => this.configure());
 
             const panel = menu.addSettingPanel(container);
+            menu.addSeparator(container);
             const title = menu.createTitleElement("Auto Battle Items");
             title.style.marginBottom = "10px";
             panel.appendChild(title);
@@ -83,6 +84,38 @@ class AutomationBattleItems
                 DungeonRunner.fighting, GymRunner.running, TemporaryBattleRunner.running, BattleFrontierRunner.started],
                 () => this.update(), { initial: true, everySeconds: 1 });
         }
+    }
+
+    // Estimate a full loadout without changing inventory, gem balances or live effects.
+    static projectedAttackBonuses()
+    {
+        const available = name => this.enabled.has(name) && !player.effectList[name]() && player.itemList[name]() > 0;
+        const result = { clickAttack: 1, pokemonAttack: 1, gemTypes: new Set(FluteEffectRunner.activeGemTypes()) };
+        if (!App.game.challenges.list.disableBattleItems.active())
+        {
+            if (available("xClick")) result.clickAttack *= ItemList.xClick.multiplyBy;
+            if (available("xAttack")) result.pokemonAttack *= ItemList.xAttack.multiplyBy;
+        }
+
+        // Every flute also boosts Pokémon matching its gem types. Give the
+        // direct attack bonuses first choice when gems limit the loadout.
+        const active = this.flutes.filter(name => player.effectList[name]());
+        for (const name of this.flutes)
+        {
+            if (!available(name) || !this.canAddFlute(name, active)) continue;
+            active.push(name);
+            const flute = ItemList[name];
+            if (name === "Yellow_Flute") result.pokemonAttack *= flute.getMultiplier();
+            if (name === "Black_Flute") result.clickAttack *= flute.getMultiplier();
+            for (const type of flute.gemTypes) result.gemTypes.add(PokemonType[type]);
+        }
+        return result;
+    }
+
+    static canAddFlute(name, active)
+    {
+        const cost = active.length + 1;
+        return [...active, name].every(other => FluteEffectRunner.getLowestGem(other) > cost);
     }
 
     static stopUnusedFlutes(needed)
@@ -158,10 +191,8 @@ class AutomationBattleItems
         for (const name of needed)
         {
             if (!want(name) || player.effectList[name]() || !player.itemList[name]()) continue;
-            const cost = FluteEffectRunner.numActiveFlutes() + 1;
-            // Each additional flute raises the cost of every active flute.
-            if (this.flutes.some(other => (other === name || player.effectList[other]())
-                && FluteEffectRunner.getLowestGem(other) <= cost)) continue;
+            const active = this.flutes.filter(other => player.effectList[other]());
+            if (!this.canAddFlute(name, active)) continue;
             if (ItemHandler.useItem(name, 1))
             {
                 this.managed.add(name);

@@ -11,6 +11,7 @@ class AutomationFocus
 
     static Settings = {
                           FeatureEnabled: "Focus-Enabled",
+                          AttackBonuses: "Focus-AttackBonuses",
                           FocusedTopic: "Focus-SelectedTopic",
                           OakItemLoadoutUpdate: "Focus-OakItemLoadoutUpdate",
                           BallToUseToCatch: "Focus-BallToUseToCatch"
@@ -37,6 +38,17 @@ class AutomationFocus
             // Restore previous session state
             this.__internal__toggleFocus();
         }
+    }
+
+    static farmingAttackBonuses()
+    {
+        const storage = Automation.Utils.LocalStorage;
+        if (storage.getValue(this.Settings.AttackBonuses) === "true"
+            && storage.getValue(Automation.BattleItems.featureKey) === "true")
+        {
+            return Automation.BattleItems.projectedAttackBonuses();
+        }
+        return null;
     }
 
     /**
@@ -323,6 +335,21 @@ class AutomationFocus
 
         // Add some space
         generalTabContainer.appendChild(document.createElement("br"));
+
+        Automation.Utils.LocalStorage.setDefaultValue(this.Settings.AttackBonuses, false);
+        const attackToggle = Automation.Menu.addLabeledAdvancedSettingsToggleButton(
+            "Include battle item and flute attack bonuses", this.Settings.AttackBonuses,
+            "Rank farming locations using the maximum attack available\nfrom selected battle items and flutes.",
+            generalTabContainer);
+        const updateAttackSetting = () =>
+        {
+            const disabled = Automation.Utils.LocalStorage.getValue(Automation.BattleItems.featureKey) !== "true";
+            Automation.Menu.setButtonDisabledState(this.Settings.AttackBonuses, disabled, "Enable Battle Items first");
+            this.__internal__lastFocusData = null;
+        };
+        document.getElementById(Automation.BattleItems.featureKey).addEventListener("click", updateAttackSetting);
+        attackToggle.addEventListener("click", updateAttackSetting);
+        updateAttackSetting();
 
         // OakItem loadout setting
         const disableOakItemTooltip = "Modifies the oak item loadout automatically";
@@ -658,10 +685,11 @@ class AutomationFocus
             return;
         }
 
-        // Only compute the gym the first time, since there is almost no chance that it will change while the feature is active
-        if (this.__internal__lastFocusData === null)
+        // Projected attacks can change as stock and gem balances change.
+        const bonuses = this.farmingAttackBonuses();
+        if (this.__internal__lastFocusData === null || bonuses)
         {
-            this.__internal__lastFocusData = Automation.Utils.Gym.findBestGymForMoney();
+            this.__internal__lastFocusData = Automation.Utils.Gym.findBestGymForMoney(bonuses);
         }
 
         // Equip the 'money' Oak loadout

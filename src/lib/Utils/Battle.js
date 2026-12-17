@@ -25,7 +25,7 @@ class AutomationUtilsBattle
      *
      * @returns The computed clickAttack
      */
-    static calculateClickAttack(getMagikarpValue = false)
+    static calculateClickAttack(getMagikarpValue = false, bonuses = null)
     {
         // Don't consider clicks if the auto-click is not running
         if (!Automation.Click.isFeatureActive())
@@ -50,7 +50,7 @@ class AutomationUtilsBattle
 
         const bonus = App.game.party.multiplier.getBonus('clickAttack', false);
 
-        return Math.floor(clickAttack * bonus);
+        return Math.floor(clickAttack * bonus * (bonuses?.clickAttack ?? 1));
     }
 
     /**
@@ -64,10 +64,11 @@ class AutomationUtilsBattle
      *
      * @returns The calculated pokemon attack
      */
-    static calculatePokemonAttack(type, region, weatherType)
+    static calculatePokemonAttack(type, region, weatherType, bonuses = null)
     {
         this.__internal__updatePokemonAttackMap();
 
+        const gemTypes = bonuses?.gemTypes ?? FluteEffectRunner.activeGemTypes();
         let attack = 0;
         for (const pokemon of App.game.party.caughtPokemon)
         {
@@ -108,13 +109,14 @@ class AutomationUtilsBattle
             }
 
             // Apply flute bonus
-            for (const bonus of FluteEffectRunner.activeGemTypes())
+            for (const gem of gemTypes)
             {
-                if (bonus.type == storedData.pokemonData.type1)
+                const gemType = bonuses ? gem : gem.type;
+                if (gemType == storedData.pokemonData.type1)
                 {
                     pokemonAttack *= GameConstants.FLUTE_TYPE_ATTACK_MULTIPLIER;
                 }
-                if (bonus.type == storedData.pokemonData.type2)
+                if (gemType == storedData.pokemonData.type2)
                 {
                     pokemonAttack *= GameConstants.FLUTE_TYPE_ATTACK_MULTIPLIER;
                 }
@@ -125,7 +127,7 @@ class AutomationUtilsBattle
 
         const bonus = App.game.party.multiplier.getBonus('pokemonAttack');
 
-        return Math.round(attack * bonus);
+        return Math.round(attack * bonus * (bonuses?.pokemonAttack ?? 1));
     }
 
     /**
@@ -169,7 +171,7 @@ class AutomationUtilsBattle
      *
      * @returns The map of lowest possible attack for each region
      */
-    static getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack)
+    static getPlayerWorstAttackPerSecondForAllRegions(playerClickAttack, bonuses = null)
     {
         // Populate the list with pokeclicker regular regions
         let regionList = Array.from(Array(GameConstants.MAX_AVAILABLE_REGION + 1).keys());
@@ -180,7 +182,7 @@ class AutomationUtilsBattle
         let worstAtks = new Map();
         for (const regionId of regionList)
         {
-            worstAtks.set(regionId, (20 * playerClickAttack) + this.getPlayerWorstPokemonAttack(regionId));
+            worstAtks.set(regionId, (20 * playerClickAttack) + this.getPlayerWorstPokemonAttack(regionId, bonuses));
         }
 
         return worstAtks;
@@ -193,7 +195,7 @@ class AutomationUtilsBattle
      *
      * @returns The lowest possible pokemon attack
      */
-    static getPlayerWorstPokemonAttack(region)
+    static getPlayerWorstPokemonAttack(region, bonuses = null)
     {
         let worstAtk = Number.MAX_SAFE_INTEGER;
 
@@ -202,7 +204,7 @@ class AutomationUtilsBattle
 
         for (const type of Array(Gems.nTypes).keys())
         {
-            let pokemonAttack = this.calculatePokemonAttack(type, region, weatherType);
+            let pokemonAttack = this.calculatePokemonAttack(type, region, weatherType, bonuses);
             if (pokemonAttack < worstAtk)
             {
                 worstAtk = pokemonAttack
