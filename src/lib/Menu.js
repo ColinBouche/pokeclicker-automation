@@ -882,7 +882,7 @@ class AutomationMenu
         // Set a watcher in case some balls are not unlocked yet
         if (selectOptions.some(opt => opt.element.hidden))
         {
-            const watcher = setInterval(function()
+            const watcher = AutomationTriggers.watch([], function()
             {
                 const hiddenOpt = selectOptions.filter(opt => opt.element.hidden);
 
@@ -900,9 +900,9 @@ class AutomationMenu
                 if (!hiddenOpt.some(opt => opt.element.hidden))
                 {
                     // No more missing element, unregister the loop
-                    clearInterval(watcher);
+                    watcher.dispose();
                 }
-            }.bind(this), 5000); // Refresh every 5s
+            }.bind(this), { everySeconds: 5 });
         }
 
         return result;

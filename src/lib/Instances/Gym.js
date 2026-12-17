@@ -55,7 +55,7 @@ class AutomationGym
         else
         {
             // Set the div visibility and content watcher
-            setInterval(this.__internal__updateDivVisibilityAndContent.bind(this), 200); // Refresh every 0.2s
+            AutomationTriggers.onLocation(this.__internal__updateDivVisibilityAndContent.bind(this));
         }
     }
 
@@ -92,13 +92,14 @@ class AutomationGym
             if (this.__internal__autoGymLoop === null)
             {
                 // Set auto-gym loop
-                this.__internal__autoGymLoop = setInterval(this.__internal__gymFightLoop.bind(this), 50); // Runs every game tick
+                this.__internal__autoGymLoop = AutomationTriggers.watch([App.game._gameState, player._town],
+                    this.__internal__gymFightLoop.bind(this), { initial: true, everySeconds: 1 });
             }
         }
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoGymLoop);
+            this.__internal__autoGymLoop?.dispose();
             this.__internal__autoGymLoop = null;
         }
     }

@@ -22,9 +22,16 @@ import "tst/utils/farming.utils.js";
 |***    TEST-SETUP    ***|
 \************************/
 
-// Stub setInterval calls
+import "src/lib/Triggers.js";
+import "tst/stubs/observable.stub.js";
+App.game.statistics.secondsPlayed = observable(0);
 jest.useFakeTimers();
-const setIntervalSpy = jest.spyOn(global, 'setInterval');
+function advanceGameClock()
+{
+    const seconds = App.game.statistics.secondsPlayed;
+    seconds(seconds() + 5);
+    jest.advanceTimersByTime(0);
+}
 
 // Stub the Automation class to the bare minimum
 class Automation
@@ -356,8 +363,7 @@ function expectFocusOnUnlocksToBeDisabledBecauseOfItem(oakItemNeeded)
 function expectFocusOnUnlocksToBeDisabled(reenableConditionCallback)
 {
     // Expect the feature to have been disabled because of the item not being unlocked
-    expect(setInterval).toHaveBeenCalledTimes(1);
-    expect(setInterval).toHaveBeenLastCalledWith(expect.any(Function), 5000);
+    expect(App.game.statistics.secondsPlayed.listenerCount()).toBe(1);
     expect(Automation.Utils.LocalStorage.getValue(Automation.Farm.Settings.FocusOnUnlocks)).toBe("false");
     expect(Automation.Menu.__disabledElements.has(Automation.Farm.Settings.FocusOnUnlocks)).toBe(true);
 
@@ -365,12 +371,12 @@ function expectFocusOnUnlocksToBeDisabled(reenableConditionCallback)
     expectToBeEnabledBack = reenableConditionCallback();
 
     // Wait for the interval to execute
-    jest.advanceTimersByTime(5000);
+    advanceGameClock();
 
     if (expectToBeEnabledBack)
     {
         // Expect the setting to have been re-enabled
-        expect(jest.getTimerCount()).toBe(0);
+        expect(App.game.statistics.secondsPlayed.listenerCount()).toBe(0);
 
         // Simulate the player turning the feature back on
         expect(Automation.Menu.__disabledElements.has(Automation.Farm.Settings.FocusOnUnlocks)).toBe(false);
@@ -378,12 +384,9 @@ function expectFocusOnUnlocksToBeDisabled(reenableConditionCallback)
     }
     else
     {
-        expect(jest.getTimerCount()).toBe(1);
+        expect(App.game.statistics.secondsPlayed.listenerCount()).toBe(1);
         expect(Automation.Menu.__disabledElements.has(Automation.Farm.Settings.FocusOnUnlocks)).toBe(true);
     }
-
-    // Reset mock counter
-    setIntervalSpy.mockClear();
 }
 
 function expectIncreaseHarvestRateStrategy(targetBerry)
@@ -2396,10 +2399,10 @@ describe(`${AutomationTestUtils.categoryPrefix}Bonus berries`, () =>
                 for (const i of [ 0, 1, 2, 3 ])
                 {
                     // Advance to the next watcher loop
-                    jest.advanceTimersByTime(5000);
+                    advanceGameClock();
 
                     // Expect the feature to still be disabled because of the missing hints
-                    expect(jest.getTimerCount()).toBe(1);
+                    expect(App.game.statistics.secondsPlayed.listenerCount()).toBe(1);
                     expect(Automation.Menu.__disabledElements.has(Automation.Farm.Settings.FocusOnUnlocks)).toBe(true);
 
                     // Simulate an hint being discovered

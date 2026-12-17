@@ -108,14 +108,14 @@ class AutomationShop
      */
     static __internal__setShoppingUnlockWatcher()
     {
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
         {
             if (App.game.keyItems.hasKeyItem(KeyItemType.Town_map))
             {
                 this.__internal__shoppingContainer.hidden = false;
-                clearInterval(watcher);
+                watcher.dispose();
             }
-        }.bind(this), 5000); // Check every 5 seconds
+        }.bind(this), { everySeconds: 5 });
     }
 
     /**
@@ -124,7 +124,7 @@ class AutomationShop
      */
     static __internal__setShoppingItemUnlockWatcher()
     {
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
             {
                 for (const itemData of this.__internal__shopItems)
                 {
@@ -143,9 +143,9 @@ class AutomationShop
 
                 if (this.__internal__shopItems.every(data => !data.rowElem?.hidden))
                 {
-                    clearInterval(watcher);
+                    watcher.dispose();
                 }
-            }.bind(this), 10000); // Check every 10 seconds
+            }.bind(this), { everySeconds: 10 });
     }
 
     /**
@@ -168,13 +168,14 @@ class AutomationShop
         {
             if (this.__internal__shopLoop === null)
             {
-                this.__internal__shopLoop = setInterval(this.__internal__shop.bind(this), 10000); // Then, runs every 10s
+                this.__internal__shopLoop = AutomationTriggers.watch(App.game.wallet.currencies,
+                    this.__internal__shop.bind(this), { everySeconds: 10, minDelay: 1000 });
                 this.__internal__shop(); // Run once immediately
             }
         }
         else
         {
-            clearInterval(this.__internal__shopLoop);
+            this.__internal__shopLoop?.dispose();
             this.__internal__shopLoop = null;
         }
     }

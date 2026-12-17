@@ -77,7 +77,7 @@ class AutomationClick
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoClickLoop);
+            this.__internal__autoClickLoop?.dispose();
             this.__internal__autoClickLoop = null;
         }
     }
@@ -118,7 +118,7 @@ class AutomationClick
         // Add a watcher, in case the player changes the challenge configuration at some point
         if (this.__internal__container.hidden || (player.regionStarters[GameConstants.Region.kanto]() === GameConstants.Starter.None))
         {
-            const watcher = setInterval(function()
+            const watcher = AutomationTriggers.watch([App.game.challenges.list.disableClickAttack.active, player.regionStarters[GameConstants.Region.kanto]], function()
                 {
                     if (App.game.challenges.list.disableClickAttack.active())
                     {
@@ -130,9 +130,9 @@ class AutomationClick
 
                     if (player.regionStarters[GameConstants.Region.kanto]() !== GameConstants.Starter.None)
                     {
-                        clearInterval(watcher);
+                        watcher.dispose();
                     }
-                }.bind(this), 10000); // Check every 10s
+                }.bind(this), { everySeconds: 10 });
         }
 
         // Build advanced settings panel
@@ -191,7 +191,7 @@ class AutomationClick
         if (App.game.challenges.list.disableClickAttack.active())
         {
             this.__internal__container.hidden = true;
-            clearInterval(this.__internal__autoClickLoop);
+            this.__internal__autoClickLoop?.dispose();
             this.__internal__autoClickLoop = null;
             return;
         }
@@ -233,13 +233,17 @@ class AutomationClick
     {
         const clickInterval = Automation.Utils.tryParseInt(Automation.Utils.LocalStorage.getValue(this.Settings.ClickInterval), 50);
 
-        if (this.__internal__autoClickLoop != null)
-        {
-            clearInterval(this.__internal__autoClickLoop);
-        }
+        this.__internal__autoClickLoop?.dispose();
 
         // Set auto-click loop
-        this.__internal__autoClickLoop = setInterval(this.__internal__autoClick.bind(this), clickInterval);
+        this.__internal__autoClickLoop = AutomationTriggers.repeatWhile(() =>
+        {
+            const states = GameConstants.GameState;
+            const state = App.game.gameState;
+            return (state === states.fighting && !Battle.catching())
+                || state === states.gym || state === states.temporaryBattle
+                || (state === states.dungeon && DungeonRunner.fighting() && !DungeonBattle.catching());
+        }, this.__internal__autoClick.bind(this), clickInterval);
     }
 
     /**

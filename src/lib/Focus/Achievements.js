@@ -188,7 +188,7 @@ class AutomationFocusAchievements
     static __internal__start()
     {
         // Set achievement loop
-        this.__internal__achievementLoop = setInterval(this.__internal__focusOnAchievements.bind(this), 1000); // Runs every second
+        this.__internal__achievementLoop = AutomationTriggers.onProgress(this.__internal__focusOnAchievements.bind(this), 1);
         this.__internal__focusOnAchievements();
     }
 
@@ -200,7 +200,7 @@ class AutomationFocusAchievements
         this.__internal__currentAchievement = null;
 
         // Unregister the loop
-        clearInterval(this.__internal__achievementLoop);
+        this.__internal__achievementLoop?.dispose();
         this.__internal__achievementLoop = null;
 
         Automation.Dungeon.stopAfterThisRun();

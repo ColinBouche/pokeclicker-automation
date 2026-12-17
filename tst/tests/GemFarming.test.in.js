@@ -1,3 +1,5 @@
+import "src/lib/Triggers.js";
+import "tst/stubs/observable.stub.js";
 import "src/lib/Utils/Route.js";
 import "src/lib/GemFarming.js";
 
@@ -12,14 +14,21 @@ const farming = AutomationGemFarming;
 const states = { town: 1, fighting: 2, gym: 3, dungeon: 4, battleFrontier: 5 };
 const GameConstants = { GameState: states };
 const player = { town: { name: "Home" }, route: 0, region: 0 };
-const balances = [100, 100, 100];
+const balances = [100, 100, 100].map(observable);
 const game = {
-    gems: { canAccess: () => true, gemWallet: balances.map((_, i) => () => balances[i]) },
+    statistics: {
+        secondsPlayed: observable(0), totalPokemonDefeated: observable(0),
+        totalPokemonCaptured: observable(0), totalPokemonHatched: observable(0)
+    },
+    _gameState: observable(states.town),
+    get gameState() { return this._gameState(); },
+    set gameState(state) { this._gameState(state); },
+    gems: { canAccess: () => true, gemWallet: balances },
     battleFrontier: { leave: jest.fn(() => game.gameState = states.town) }
 };
 const App = { game };
-const Battle = { enemyPokemon: jest.fn(), catching: jest.fn() };
-const BattleFrontierRunner = { started: jest.fn() };
+const Battle = { enemyPokemon: observable(null), catching: observable(false) };
+const BattleFrontierRunner = { started: observable(false) };
 const settings = new Map();
 const route = AutomationUtilsRoute;
 player.highestRegion = () => 0;
@@ -66,7 +75,7 @@ beforeEach(() =>
     settings.set(farming.Settings.FeatureEnabled, "true");
     settings.set(farming.Settings.Lower, "100");
     settings.set(farming.Settings.Upper, "200");
-    balances.fill(100);
+    balances.forEach(balance => balance(100));
     player.town.name = "Home";
     game.gameState = states.town;
 });
@@ -78,32 +87,37 @@ afterEach(() =>
     farming.initialize(Automation.InitSteps.Finalize);
     jest.advanceTimersByTime(50);
     expect(jest.getTimerCount()).toBe(0);
+    for (const source of [...balances, game._gameState, Battle.enemyPokemon, Battle.catching,
+                          BattleFrontierRunner.started, ...Object.values(game.statistics)])
+    {
+        expect(source.listenerCount()).toBe(0);
+    }
     jest.useRealTimers();
 });
 
-test("checks all types every ten seconds and resumes interrupted refills up to the upper threshold", () =>
+test("reacts to balance changes and resumes interrupted refills up to the upper threshold", () =>
 {
     farming.initialize(Automation.InitSteps.Finalize);
     expect(Automation.Focus.setPaused).not.toHaveBeenCalled();
-    balances[0] = 99;
-    balances[2] = 0; // No reachable source
-    jest.advanceTimersByTime(9999);
+    balances[0](99);
+    balances[2](0); // No reachable source
+
     expect(route.moveToRoute).not.toHaveBeenCalled();
-    jest.advanceTimersByTime(1);
+    jest.advanceTimersByTime(0);
     expect(route.moveToRoute).toHaveBeenCalledWith(1, 0);
 
-    balances[0] = 150;
-    balances[1] = 70;
+    balances[0](150);
+    balances[1](70);
     jest.advanceTimersByTime(10000);
     expect(Automation.Gym.startAutoFight).toHaveBeenCalledWith("Leader");
-    balances[1] = 200;
+    balances[1](200);
     game.gameState = states.gym;
     jest.advanceTimersByTime(10000);
     expect(route.moveToRoute).toHaveBeenCalledTimes(1);
     game.gameState = states.town;
     jest.advanceTimersByTime(50);
     expect(route.moveToRoute).toHaveBeenCalledTimes(2);
-    balances[0] = 200;
+    balances[0](200);
     jest.advanceTimersByTime(10000);
     expect(route.moveToTown).toHaveBeenLastCalledWith("Home");
     expect(Automation.Focus.setPaused).toHaveBeenLastCalledWith(false);
@@ -112,16 +126,16 @@ test("checks all types every ten seconds and resumes interrupted refills up to t
 test("waits for the route opponent to change and catching to finish", () =>
 {
     game.gameState = states.fighting;
-    Battle.enemyPokemon.mockReturnValue({});
-    balances[0] = 10;
+    Battle.enemyPokemon({});
+    balances[0](10);
     farming.initialize(Automation.InitSteps.Finalize);
     jest.advanceTimersByTime(1000);
     expect(route.moveToRoute).not.toHaveBeenCalled();
-    Battle.enemyPokemon.mockReturnValue({});
-    Battle.catching.mockReturnValue(true);
+    Battle.enemyPokemon({});
+    Battle.catching(true);
     jest.advanceTimersByTime(50);
     expect(route.moveToRoute).not.toHaveBeenCalled();
-    Battle.catching.mockReturnValue(false);
+    Battle.catching(false);
     jest.advanceTimersByTime(50);
     expect(route.moveToRoute).toHaveBeenCalledWith(1, 0);
 });
@@ -130,11 +144,11 @@ test("waits for the dungeon and uses the latest priority", () =>
 {
     game.gameState = states.dungeon;
     settings.set("dungeon", "true");
-    balances[0] = 50;
+    balances[0](50);
     farming.initialize(Automation.InitSteps.Finalize);
     expect(route.canMoveToRegion(0)).toBe(false);
     expect(Automation.Dungeon.stopAfterThisRun).toHaveBeenCalled();
-    balances[1] = 10;
+    balances[1](10);
     jest.advanceTimersByTime(10000);
     expect(route.moveToRoute).not.toHaveBeenCalled();
     expect(route.moveToTown).not.toHaveBeenCalled();
@@ -146,12 +160,12 @@ test("waits for the dungeon and uses the latest priority", () =>
 test("only leaves Battle Frontier after the run ends", () =>
 {
     game.gameState = states.battleFrontier;
-    BattleFrontierRunner.started.mockReturnValue(true);
-    balances[0] = 0;
+    BattleFrontierRunner.started(true);
+    balances[0](0);
     farming.initialize(Automation.InitSteps.Finalize);
     jest.advanceTimersByTime(10000);
     expect(game.battleFrontier.leave).not.toHaveBeenCalled();
-    BattleFrontierRunner.started.mockReturnValue(false);
+    BattleFrontierRunner.started(false);
     jest.advanceTimersByTime(50);
     expect(game.battleFrontier.leave).toHaveBeenCalledTimes(1);
     expect(route.moveToRoute).toHaveBeenCalledWith(1, 0);
@@ -160,7 +174,7 @@ test("only leaves Battle Frontier after the run ends", () =>
 test("turning off while waiting cancels the pending destination", () =>
 {
     game.gameState = states.gym;
-    balances[1] = 30;
+    balances[1](30);
     farming.initialize(Automation.InitSteps.Finalize);
     settings.set(farming.Settings.FeatureEnabled, "false");
     farming.initialize(Automation.InitSteps.Finalize);
@@ -174,9 +188,9 @@ test("turning off while waiting cancels the pending destination", () =>
 test("a refill completed inside a dungeon no longer causes a detour", () =>
 {
     game.gameState = states.dungeon;
-    balances[0] = 25;
+    balances[0](25);
     farming.initialize(Automation.InitSteps.Finalize);
-    balances[0] = 200;
+    balances[0](200);
     jest.advanceTimersByTime(10000);
     game.gameState = states.town;
     jest.advanceTimersByTime(50);
@@ -187,13 +201,13 @@ test("a refill completed inside a dungeon no longer causes a detour", () =>
 test("cancelling before a Frontier loss leaves the player in the lobby", () =>
 {
     game.gameState = states.battleFrontier;
-    BattleFrontierRunner.started.mockReturnValue(true);
-    balances[0] = 0;
+    BattleFrontierRunner.started(true);
+    balances[0](0);
     farming.initialize(Automation.InitSteps.Finalize);
     settings.set(farming.Settings.FeatureEnabled, "false");
     farming.initialize(Automation.InitSteps.Finalize);
     expect(Automation.Focus.setPaused).toHaveBeenLastCalledWith(false);
-    BattleFrontierRunner.started.mockReturnValue(false);
+    BattleFrontierRunner.started(false);
     jest.advanceTimersByTime(50);
     expect(game.battleFrontier.leave).not.toHaveBeenCalled();
     expect(route.moveToRoute).not.toHaveBeenCalled();
@@ -203,7 +217,7 @@ test("cancelling before a Frontier loss leaves the player in the lobby", () =>
 test("a zero start threshold keeps farming idle even at zero gems", () =>
 {
     settings.set(farming.Settings.Lower, "0");
-    balances.fill(0);
+    balances.forEach(balance => balance(0));
     farming.initialize(Automation.InitSteps.Finalize);
     jest.advanceTimersByTime(10000);
     expect(Automation.Focus.setPaused).not.toHaveBeenCalled();
@@ -215,7 +229,7 @@ test("Focus stays paused during refills and resumes once with its saved preferen
     Automation.Focus.__internal__functionalities = [task];
     settings.set(Automation.Focus.Settings.FeatureEnabled, "true");
     Automation.Focus.initialize(Automation.InitSteps.Finalize);
-    balances[0] = 50;
+    balances[0](50);
     farming.initialize(Automation.InitSteps.Finalize);
 
     // The disabled Focus button is a span and can still receive click events.
@@ -223,7 +237,7 @@ test("Focus stays paused during refills and resumes once with its saved preferen
     jest.advanceTimersByTime(9000);
     expect(task.run).toHaveBeenCalledTimes(1);
 
-    balances[0] = 200;
+    balances[0](200);
     jest.advanceTimersByTime(1000);
     expect(task.run).toHaveBeenCalledTimes(2);
     expect(settings.get(Automation.Focus.Settings.FeatureEnabled)).toBe("true");
@@ -233,7 +247,7 @@ test("Focus stays paused during refills and resumes once with its saved preferen
 test("lowering the start threshold releases Quests before a Frontier loss", () =>
 {
     game.gameState = states.battleFrontier;
-    BattleFrontierRunner.started.mockReturnValue(true);
+    BattleFrontierRunner.started(true);
     let quest = "ClearBattleFrontierQuest";
     const task = {
         id: "Quests",
@@ -265,7 +279,8 @@ test("lowering the start threshold releases Quests before a Frontier loss", () =
         expect(Automation.BattleFrontier.ForceStop).not.toHaveBeenCalled();
 
         quest = "DefeatPokemonsQuest";
-        jest.advanceTimersByTime(1000);
+        game.statistics.secondsPlayed(game.statistics.secondsPlayed() + 1);
+        jest.advanceTimersByTime(0);
         expect(Automation.BattleFrontier.ForceStop).toHaveBeenCalledTimes(1);
         expect(route.moveToRoute).not.toHaveBeenCalled();
     }
@@ -276,4 +291,46 @@ test("lowering the start threshold releases Quests before a Frontier loss", () =
         Automation.Focus.__internal__toggleFocus(false);
         Automation.Focus.__internal__focusSelectElem.value = "XP";
     }
+});
+
+test("uses the opponent at reward time when a defeat replaces it in the same tick", () =>
+{
+    balances[0](20);
+    farming.initialize(Automation.InitSteps.Finalize);
+    game.gameState = states.fighting;
+    Battle.enemyPokemon({});
+    balances[0](200);
+    Battle.enemyPokemon({});
+    expect(route.moveToTown).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(0);
+    expect(route.moveToTown).toHaveBeenCalledWith("Home");
+});
+
+test("reuses a search across rewards until priorities change or ten game seconds pass", () =>
+{
+    const search = jest.spyOn(route, "findBestGemLocation");
+    balances[0](10);
+    farming.initialize(Automation.InitSteps.Finalize);
+    balances[0](20);
+    jest.advanceTimersByTime(0);
+    expect(search).toHaveBeenCalledTimes(1);
+    game.statistics.secondsPlayed(game.statistics.secondsPlayed() + 10);
+    jest.advanceTimersByTime(0);
+    expect(search).toHaveBeenCalledTimes(2);
+    balances[1](5);
+    jest.advanceTimersByTime(0);
+    expect(search).toHaveBeenLastCalledWith(1);
+    search.mockRestore();
+});
+
+test("the last reward can cancel travel even if the town event arrives first", () =>
+{
+    game.gameState = states.dungeon;
+    balances[0](20);
+    farming.initialize(Automation.InitSteps.Finalize);
+    game.gameState = states.town;
+    balances[0](200);
+    jest.advanceTimersByTime(0);
+    expect(route.moveToRoute).not.toHaveBeenCalled();
+    expect(Automation.Focus.setPaused).toHaveBeenLastCalledWith(false);
 });

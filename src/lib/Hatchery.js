@@ -110,14 +110,15 @@ class AutomationHatchery
             if (this.__internal__autoHatcheryLoop === null)
             {
                 // Set auto-hatchery loop
-                this.__internal__autoHatcheryLoop = setInterval(this.__internal__hatcheryLoop.bind(this), 1000); // Runs every second
+                this.__internal__autoHatcheryLoop = AutomationTriggers.watch([...App.game.breeding.eggList, App.game.statistics.totalPokemonDefeated],
+                    this.__internal__hatcheryLoop.bind(this), { everySeconds: 1, minDelay: 250 });
                 this.__internal__hatcheryLoop();
             }
         }
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoHatcheryLoop);
+            this.__internal__autoHatcheryLoop?.dispose();
             this.__internal__autoHatcheryLoop = null;
             this.__internal__vitaminRequirements = null;
         }
@@ -540,7 +541,7 @@ class AutomationHatchery
 
         // Populate the list with categories
         this.__internal__updateCategorySelector(true);
-        setInterval(function() { this.__internal__updateCategorySelector(false) }.bind(this), 10000); // Check every 10 seconds
+        AutomationTriggers.watch([], () => this.__internal__updateCategorySelector(false), { everySeconds: 10 });
 
         // Update the local storage if the value is changed by the user
         this.__internal__categorySelectElem.onchange = function()
@@ -805,7 +806,7 @@ class AutomationHatchery
      */
     static __internal__setHatcheryUnlockWatcher()
     {
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([player.highestRegion], function()
         {
             const hatcheryUnlocked = App.game.breeding.canAccess();
             const pokerusUnlocked = App.game.keyItems.hasKeyItem(KeyItemType.Pokerus_virus);
@@ -841,9 +842,9 @@ class AutomationHatchery
 
             if (hatcheryUnlocked && pokerusUnlocked && areAllRegionUnlocked)
             {
-                clearInterval(watcher);
+                watcher.dispose();
             }
-        }.bind(this), 10000); // Check every 10 seconds
+        }.bind(this), { everySeconds: 10 });
     }
 
     /**

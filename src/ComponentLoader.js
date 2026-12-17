@@ -26,6 +26,7 @@ class AutomationComponentLoader
         this.__baseUrl = baseUrl;
 
         // From the least dependant, to the most dependent
+        this.__addScript("src/lib/Triggers.js");
         this.__addScript("src/lib/Focus/Achievements.js");
         this.__addScript("src/lib/Focus/Quests.js");
         this.__addScript("src/lib/Focus/PokerusCure.js");

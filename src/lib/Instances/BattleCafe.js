@@ -17,7 +17,7 @@ class AutomationBattleCafe
         else if (initStep == Automation.InitSteps.Finalize)
         {
             // Set the div visibility and content watcher
-            setInterval(this.__internal__updateDivVisibilityAndContent.bind(this), 1000); // Refresh every 1s
+            AutomationTriggers.onLocation(this.__internal__updateDivVisibilityAndContent.bind(this));
         }
     }
 

@@ -106,7 +106,7 @@ class AutomationFocusPokerusCure
         Automation.Click.toggleAutoClick(true);
 
         // Set pokérus cure loop
-        this.__internal__pokerusCureLoop = setInterval(this.__internal__focusOnPokerusCure.bind(this), 10000); // Runs every 10 seconds
+        this.__internal__pokerusCureLoop = AutomationTriggers.onProgress(this.__internal__focusOnPokerusCure.bind(this), 10);
         this.__internal__focusOnPokerusCure();
     }
 
@@ -119,7 +119,7 @@ class AutomationFocusPokerusCure
         this.__internal__currentDungeonData = null;
 
         // Unregister the loop
-        clearInterval(this.__internal__pokerusCureLoop);
+        this.__internal__pokerusCureLoop?.dispose();
         this.__internal__pokerusCureLoop = null;
 
         // Disable automation catch filter

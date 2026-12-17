@@ -38,7 +38,7 @@ class AutomationSafari
                 AchievementHandler.achievementList.filter(a => (Automation.Utils.isInstanceOf(a.property, "SafariBaitRequirement")));
 
             // Set the div visibility watcher
-            setInterval(this.__internal__updateDivContent.bind(this), 200); // Refresh every 0.2s
+            AutomationTriggers.onLocation(this.__internal__updateDivContent.bind(this));
         }
     }
 
@@ -239,13 +239,15 @@ class AutomationSafari
 
                 // Set auto-safari loop
                 this.__internal__waitBeforeActing = -1;
-                this.__internal__autoSafariLoop = setInterval(this.__internal__safariAutomationLoop.bind(this), 50); // Runs every game tick
+                this.__internal__autoSafariLoop = AutomationTriggers.repeatWhile(
+                    () => !Safari.inBattle() || !SafariBattle.busy() || App.game.gameState !== GameConstants.GameState.safari,
+                    this.__internal__safariAutomationLoop.bind(this), 50);
             }
         }
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoSafariLoop);
+            this.__internal__autoSafariLoop?.dispose();
             this.__internal__autoSafariLoop = null;
 
             // Disable automation catch filter
@@ -315,22 +317,13 @@ class AutomationSafari
             Automation.Menu.forceAutomationState(this.Settings.FeatureEnabled, false);
 
             // Exit any battle that might have started
-            let loopCount = 0;
-            const process = setInterval(function()
-                            {
-                                if (Safari.inBattle())
-                                {
-                                    // Let the time for the animation to finish...
-                                    setTimeout(SafariBattle.endBattle, 500);
-                                    clearInterval(process);
-                                }
-
-                                ++loopCount;
-                                if (loopCount > 20)
-                                {
-                                    clearInterval(process);
-                                }
-                            }, 50);
+            const battle = AutomationTriggers.watch([Safari.inBattle], () =>
+            {
+                if (!Safari.inBattle()) return;
+                battle.dispose();
+                setTimeout(SafariBattle.endBattle, 500);
+            }, { initial: true });
+            setTimeout(() => battle.dispose(), 1000);
 
             return;
         }

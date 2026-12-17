@@ -123,11 +123,11 @@ class AutomationFocus
      */
     static __enableAutoGymFight(gymName)
     {
-        const menuWatcher = setInterval(function()
+        const menuWatcher = AutomationTriggers.onLocation(function()
             {
                 if (this.__paused || (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "false"))
                 {
-                    clearInterval(menuWatcher);
+                    menuWatcher.dispose();
                     return;
                 }
 
@@ -137,11 +137,11 @@ class AutomationFocus
                     {
                         option.selected = true;
                         Automation.Menu.forceAutomationState(Automation.Gym.Settings.FeatureEnabled, true);
-                        clearInterval(menuWatcher);
+                        menuWatcher.dispose();
                         break;
                     }
                 }
-            }.bind(this), 50); // Check every game tick
+            }.bind(this));
     }
 
     /**
@@ -395,7 +395,7 @@ class AutomationFocus
         if (enable && !this.__paused)
         {
             // Only set a loop if there is none active
-            if (this.__internal__focusLoop === null)
+            if (this.__internal__activeFocus === null)
             {
                 // Save the active focus
                 this.__internal__activeFocus =
@@ -404,7 +404,8 @@ class AutomationFocus
                 // Set focus loop if needed
                 if (this.__internal__activeFocus.refreshRateAsMs !== this.__noFunctionalityRefresh)
                 {
-                    this.__internal__focusLoop = setInterval(this.__internal__activeFocus.run, this.__internal__activeFocus.refreshRateAsMs);
+                    this.__internal__focusLoop = AutomationTriggers.onProgress(this.__internal__activeFocus.run,
+                        this.__internal__activeFocus.refreshRateAsMs / 1000);
                 }
 
                 // First loop run (to avoid waiting too long before the first iteration, in case of long refresh rate)
@@ -414,7 +415,7 @@ class AutomationFocus
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__focusLoop);
+            this.__internal__focusLoop?.dispose();
             if (this.__internal__activeFocus !== null)
             {
                 if (this.__internal__activeFocus.stop !== undefined)
@@ -445,7 +446,7 @@ class AutomationFocus
                        + "Such route is the highest unlocked one\n"
                        + "with HP lower than Click Attack",
                 run: function() { this.__internal__goToBestRouteForExp(); }.bind(this),
-                refreshRateAsMs: 10000 // Refresh every 10s
+                refreshRateAsMs: 10000 // Also refresh every 10s
             });
 
         this.__internal__functionalities.push(
@@ -458,7 +459,7 @@ class AutomationFocus
                        + "The best gym is the one that gives the most money per game tick",
                 run: function() { this.__internal__goToBestGymForMoney(); }.bind(this),
                 stop: function() { Automation.Menu.forceAutomationState(Automation.Gym.Settings.FeatureEnabled, false); },
-                refreshRateAsMs: 10000 // Refresh every 10s
+                refreshRateAsMs: 10000 // Also refresh every 10s
             });
 
         this.__internal__functionalities.push(
@@ -477,7 +478,7 @@ class AutomationFocus
                         Automation.Menu.forceAutomationState(Automation.Gym.Settings.FeatureEnabled, false);
                         Automation.Utils.Pokeball.disableAutomationFilter();
                     }.bind(this),
-                refreshRateAsMs: 3000 // Refresh every 3s
+                refreshRateAsMs: 3000 // Also refresh every 3s
             });
 
         this.Quests.__registerFunctionalities(this.__internal__functionalities);
@@ -527,7 +528,7 @@ class AutomationFocus
                     run: function() { this.__goToBestGymOrRouteForGem(gemType); }.bind(this),
                     stop: function() { Automation.Menu.forceAutomationState(Automation.Gym.Settings.FeatureEnabled, false); },
                     isUnlocked: isUnlockedCallback,
-                    refreshRateAsMs: 10000 // Refresh every 10s
+                    refreshRateAsMs: 10000 // Also refresh every 10s
                 });
         }
     }
@@ -578,7 +579,7 @@ class AutomationFocus
      */
     static __internal__setUnlockWatcher()
     {
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
             {
                 // Reverse iterate to avoid any problem that would be cause by element removal
                 for (var i = this.__internal__lockedFunctionalities.length - 1; i >= 0; i--)
@@ -596,9 +597,9 @@ class AutomationFocus
                 if (this.__internal__lockedFunctionalities.length == 0)
                 {
                     // No more missing element, unregister the loop
-                    clearInterval(watcher);
+                    watcher.dispose();
                 }
-            }.bind(this), 5000); // Refresh every 5s
+            }.bind(this), { everySeconds: 5 });
     }
 
     /**

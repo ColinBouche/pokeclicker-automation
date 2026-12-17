@@ -36,7 +36,7 @@
         else
         {
             // Set the div visibility and content watcher
-            setInterval(this.__internal__updateDivVisibilityAndContent.bind(this), 200); // Refresh every 0.2s
+            AutomationTriggers.onLocation(this.__internal__updateDivVisibilityAndContent.bind(this));
         }
     }
 
@@ -92,7 +92,8 @@
             {
                 // Set auto-battleFrontier loop
                 this.__internal__autoBattleFrontierLoop =
-                    setInterval(this.__internal__battleFrontierFightLoop.bind(this), 10 * 1000); // Runs every 10 seconds
+                    AutomationTriggers.watch([App.game._gameState, BattleFrontierRunner.started],
+                        this.__internal__battleFrontierFightLoop.bind(this), { everySeconds: 10 });
 
                 // Run the loop once immediately
                 this.__internal__battleFrontierFightLoop(true);
@@ -101,7 +102,7 @@
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoBattleFrontierLoop);
+            this.__internal__autoBattleFrontierLoop?.dispose();
             this.__internal__autoBattleFrontierLoop = null;
         }
     }

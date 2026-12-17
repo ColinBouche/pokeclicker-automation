@@ -178,7 +178,8 @@ class AutomationFocusQuests
             Automation.Underground.toggleAutoMining(true);
 
             // Set auto-quest loop
-            this.__internal__autoQuestLoop = setInterval(this.__internal__questLoop.bind(this), 1000); // Runs every second
+            this.__internal__autoQuestLoop = AutomationTriggers.watch([App.game.quests.currentQuests, App.game.statistics.totalPokemonDefeated, App.game.statistics.totalPokemonCaptured],
+                this.__internal__questLoop.bind(this), { everySeconds: 1, minDelay: 500 });
             this.__internal__questLoop();
         }
     }
@@ -217,7 +218,7 @@ class AutomationFocusQuests
     static __internal__stop()
     {
         // Unregister the loop
-        clearInterval(this.__internal__autoQuestLoop);
+        this.__internal__autoQuestLoop?.dispose();
         this.__internal__autoQuestLoop = null;
 
         // Reset demands

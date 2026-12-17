@@ -36,8 +36,10 @@ class AutomationGemFarming
 
     static __internal__active = false;
     static __internal__needed = new Set();
-    static __internal__scanTimer = null;
-    static __internal__moveTimer = null;
+    static __internal__scanSubscription = null;
+    static __internal__lastPriority = null;
+    static __internal__lastSearch = 0;
+    static __internal__moveSubscription = null;
     static __internal__destination = null;
     static __internal__origin = null;
     static __internal__enemy = null;
@@ -111,7 +113,7 @@ class AutomationGemFarming
                     this.__internal__needed.clear();
                 }
                 storage.setValue(key, value);
-                if (this.__internal__scanTimer !== null)
+                if (this.__internal__scanSubscription !== null)
                 {
                     this.__internal__scan();
                 }
@@ -124,15 +126,17 @@ class AutomationGemFarming
      */
     static __internal__toggleGemFarming()
     {
-        clearInterval(this.__internal__scanTimer);
+        this.__internal__scanSubscription?.dispose();
+        this.__internal__lastPriority = null;
         if (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true")
         {
-            this.__internal__scanTimer = setInterval(this.__internal__scan.bind(this), 10000);
+            this.__internal__scanSubscription = AutomationTriggers.watch(App.game.gems.gemWallet,
+                this.__internal__scan.bind(this), { everySeconds: 10, snapshot: () => Battle.enemyPokemon() });
             this.__internal__scan();
         }
         else
         {
-            this.__internal__scanTimer = null;
+            this.__internal__scanSubscription = null;
             this.__internal__needed.clear();
             this.__internal__requestMove(null);
         }
@@ -141,7 +145,7 @@ class AutomationGemFarming
     /**
      * @brief Keeps each refill pending until its upper threshold, even if another type takes priority
      */
-    static __internal__scan()
+    static __internal__scan(enemy = Battle.enemyPokemon())
     {
         if (!App.game.gems.canAccess())
         {
@@ -164,16 +168,28 @@ class AutomationGemFarming
             }
         });
 
-        for (const type of [...this.__internal__needed].sort((a, b) => counts[a] - counts[b]))
+        // A single battle can change multiple balances. Only repeat the expensive
+        // gym and route searches when priorities change or new areas may be available.
+        const priority = [...this.__internal__needed].sort((a, b) => counts[a] - counts[b]);
+        const key = priority.join(",");
+        const seconds = App.game.statistics.secondsPlayed();
+        if (key === this.__internal__lastPriority && seconds - this.__internal__lastSearch < 10)
+        {
+            return;
+        }
+        this.__internal__lastPriority = key;
+        this.__internal__lastSearch = seconds;
+
+        for (const type of priority)
         {
             const destination = Automation.Utils.Route.findBestGemLocation(type);
             if (destination)
             {
-                this.__internal__requestMove(destination);
+                this.__internal__requestMove(destination, enemy);
                 return;
             }
         }
-        this.__internal__requestMove(null);
+        this.__internal__requestMove(null, enemy);
     }
 
     /**
@@ -181,7 +197,7 @@ class AutomationGemFarming
      *
      * @param destination: A gym or route, or null to finish farming
      */
-    static __internal__requestMove(destination)
+    static __internal__requestMove(destination, enemy = Battle.enemyPokemon())
     {
         if (!this.__internal__active)
         {
@@ -195,12 +211,12 @@ class AutomationGemFarming
 
         this.__internal__destination = destination;
         // A later scan can change the target while the same fight is still running.
-        if (this.__internal__moveTimer !== null)
+        if (this.__internal__moveSubscription !== null)
         {
             // No trip to undo yet. Give control back without waiting for a loss.
             if (!destination && !this.__internal__origin)
             {
-                this.__internal__clearMoveTimer();
+                this.__internal__clearMoveSubscription();
                 this.__internal__active = false;
                 Automation.Focus.setPaused(false);
             }
@@ -227,15 +243,23 @@ class AutomationGemFarming
             Automation.Dungeon.stopAfterThisRun();
         }
 
-        this.__internal__enemy = (App.game.gameState === GameConstants.GameState.fighting) ? Battle.enemyPokemon() : null;
-        this.__internal__moveTimer = setInterval(this.__internal__tryMove.bind(this), 50);
+        this.__internal__enemy = (App.game.gameState === GameConstants.GameState.fighting) ? enemy : null;
+        this.__internal__moveSubscription = AutomationTriggers.watch(
+            [Battle.enemyPokemon, Battle.catching, App.game._gameState, BattleFrontierRunner.started],
+            () =>
+            {
+                // A state change can be notified before the final reward in the
+                // same tick. Recheck balances before committing to the trip.
+                if (this.__internal__scanSubscription) this.__internal__scan();
+                if (this.__internal__moveSubscription) this.__internal__tryMove();
+            });
         this.__internal__tryMove();
     }
 
-    static __internal__clearMoveTimer()
+    static __internal__clearMoveSubscription()
     {
-        clearInterval(this.__internal__moveTimer);
-        this.__internal__moveTimer = null;
+        this.__internal__moveSubscription?.dispose();
+        this.__internal__moveSubscription = null;
         this.__internal__enemy = null;
     }
 
@@ -267,7 +291,7 @@ class AutomationGemFarming
             return;
         }
 
-        this.__internal__clearMoveTimer();
+        this.__internal__clearMoveSubscription();
         Automation.Menu.forceAutomationState(Automation.Dungeon.Settings.FeatureEnabled, false);
 
         const destination = this.__internal__destination;

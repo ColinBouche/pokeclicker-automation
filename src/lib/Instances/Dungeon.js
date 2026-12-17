@@ -59,7 +59,7 @@ class AutomationDungeon
         else
         {
             // Set the div visibility watcher
-            setInterval(this.__internal__updateDivVisibilityAndContent.bind(this), 200); // Refresh every 0.2s
+            AutomationTriggers.onLocation(this.__internal__updateDivVisibilityAndContent.bind(this));
         }
     }
 
@@ -419,13 +419,14 @@ class AutomationDungeon
                 this.__internal__resetSavedStates();
 
                 // Set auto-dungeon loop
-                this.__internal__autoDungeonLoop = setInterval(this.__internal__dungeonFightLoop.bind(this), 50); // Runs every game tick
+                this.__internal__autoDungeonLoop = AutomationTriggers.watch([App.game._gameState, DungeonRunner.timeLeft, DungeonRunner.fighting, DungeonBattle.catching],
+                    this.__internal__dungeonFightLoop.bind(this), { initial: true, everySeconds: 1, minDelay: 50 });
             }
         }
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoDungeonLoop);
+            this.__internal__autoDungeonLoop?.dispose();
             this.__internal__autoDungeonLoop = null;
 
             // Reset any automation mode

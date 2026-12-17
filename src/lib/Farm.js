@@ -86,14 +86,15 @@ class AutomationFarm
             if (this.__internal__farmingLoop === null)
             {
                 // Set auto-farm loop (run it once right away)
-                this.__internal__farmingLoop = setInterval(this.__internal__farmLoop.bind(this), 10000); // Runs every 10 seconds
+                this.__internal__farmingLoop = AutomationTriggers.watch(App.game.farming.plotList.map(plot => plot.stage),
+                    this.__internal__farmLoop.bind(this), { everySeconds: 10, minDelay: 1000 });
                 this.__internal__farmLoop();
             }
         }
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__farmingLoop);
+            this.__internal__farmingLoop?.dispose();
             this.__internal__farmingLoop = null;
 
             // Restore setting
@@ -326,7 +327,7 @@ class AutomationFarm
         // Set a watcher in case some barries are not unlocked yet
         if (this.__internal__lockedBerries.length != 0)
         {
-            const watcher = setInterval(function()
+            const watcher = AutomationTriggers.watch(App.game.farming.unlockedBerries, function()
             {
                 // Reverse iterate to avoid any problem that would be cause by element removal
                 for (var i = this.__internal__lockedBerries.length - 1; i >= 0; i--)
@@ -345,9 +346,9 @@ class AutomationFarm
                 if (this.__internal__lockedBerries.length == 0)
                 {
                     // No more missing berries, unregister the loop
-                    clearInterval(watcher);
+                    watcher.dispose();
                 }
-            }.bind(this), 5000); // Refresh every 5s
+            }.bind(this), { everySeconds: 5 });
         }
     }
 
@@ -376,15 +377,15 @@ class AutomationFarm
      */
     static __internal__setFarmingUnlockWatcher()
     {
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
         {
             if (App.game.farming.canAccess())
             {
-                clearInterval(watcher);
+                watcher.dispose();
                 this.__internal__farmingContainer.hidden = false;
                 this.toggleAutoFarming();
             }
-        }.bind(this), 10000); // Check every 10 seconds
+        }.bind(this), { everySeconds: 10 });
     }
 
     /**
@@ -2126,14 +2127,14 @@ class AutomationFarm
             this.__internal__disableAutoUnlock(`You do not meet the requirements to unlock the ${berryName} berry`);
 
             // Set a watcher to re-enable the feature once the berry requirements are fulfilled
-            const watcher = setInterval(function()
+            const watcher = AutomationTriggers.watch([], function()
                 {
                     if (App.game.farming.mutations.find((mutation) => mutation.mutatedBerry == BerryType[berryName]).unlocked)
                     {
                         Automation.Menu.setButtonDisabledState(this.Settings.FocusOnUnlocks, false);
-                        clearInterval(watcher);
+                        watcher.dispose();
                     }
-                }.bind(this), 5000); // Check every 5s
+                }.bind(this), { everySeconds: 5 });
         }
     }
 
@@ -2158,15 +2159,15 @@ class AutomationFarm
                                              + "You can either equip it manually or turn auto-equip back on.");
 
             // Set a watcher to re-enable the feature once the item is equipped or the option was re-enabled
-            const watcher = setInterval(function()
+            const watcher = AutomationTriggers.watch([], function()
                 {
                     if ((Automation.Utils.LocalStorage.getValue(this.Settings.OakItemLoadoutUpdate) === "true")
                         || oakItem.isActive)
                     {
                         Automation.Menu.setButtonDisabledState(this.Settings.FocusOnUnlocks, false);
-                        clearInterval(watcher);
+                        watcher.dispose();
                     }
-                }.bind(this), 5000); // Check every 5s
+                }.bind(this), { everySeconds: 5 });
 
             return;
         }
@@ -2179,14 +2180,14 @@ class AutomationFarm
         this.__internal__disableAutoUnlock("The '" + oakItem.displayName + "' Oak item is required for the next unlock");
 
         // Set a watcher to re-enable the feature once the item is unlocked
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
             {
                 if (oakItem.isUnlocked())
                 {
                     Automation.Menu.setButtonDisabledState(this.Settings.FocusOnUnlocks, false);
-                    clearInterval(watcher);
+                    watcher.dispose();
                 }
-            }.bind(this), 5000); // Check every 5s
+            }.bind(this), { everySeconds: 5 });
     }
 
     /**
@@ -2211,14 +2212,14 @@ class AutomationFarm
                                          + " (#" + neededPokemonId.toString() + ") for the next unlock");
 
         // Set a watcher to re-enable the feature once the pokemon has been caught
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
             {
                 if (App.game.statistics.pokemonCaptured[neededPokemonId]() !== 0)
                 {
                     Automation.Menu.setButtonDisabledState(this.Settings.FocusOnUnlocks, false);
-                    clearInterval(watcher);
+                    watcher.dispose();
                 }
-            }.bind(this), 5000); // Check every 5s
+            }.bind(this), { everySeconds: 5 });
     }
 
     /**
@@ -2251,7 +2252,7 @@ class AutomationFarm
         }
 
         // Set a watcher to re-enable the feature once the pokemon has been caught
-        const watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
             {
                 if (App.game.discord.ID() === null)
                 {
@@ -2263,9 +2264,9 @@ class AutomationFarm
                 if (enigmaMutation.hintsSeen.every((seen) => seen()))
                 {
                     Automation.Menu.setButtonDisabledState(this.Settings.FocusOnUnlocks, false);
-                    clearInterval(watcher);
+                    watcher.dispose();
                 }
-            }.bind(this), 5000); // Check every 5s
+            }.bind(this), { everySeconds: 5 });
     }
 
     /**

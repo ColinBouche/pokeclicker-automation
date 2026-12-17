@@ -55,7 +55,7 @@ class AutomationFocusShadowPurification
         Automation.Click.toggleAutoClick(true);
 
         // Set shadow purification loop
-        this.__internal__shadowPurificationLoop = setInterval(this.__internal__focusOnShadowPurification.bind(this), 10000); // Runs every 10 seconds
+        this.__internal__shadowPurificationLoop = AutomationTriggers.onProgress(this.__internal__focusOnShadowPurification.bind(this), 10);
         this.__internal__focusOnShadowPurification();
     }
 
@@ -68,7 +68,7 @@ class AutomationFocusShadowPurification
         this.__internal__currentDungeonData = null;
 
         // Unregister the loop
-        clearInterval(this.__internal__shadowPurificationLoop);
+        this.__internal__shadowPurificationLoop?.dispose();
         this.__internal__shadowPurificationLoop = null;
 
         // Disable automation catch filter

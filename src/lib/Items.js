@@ -113,7 +113,7 @@ class AutomationItems
      */
     static __internal__setItemUpgradeUnlockWatcher()
     {
-        let watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
         {
             const wasOakItemHiddenForAccessReason = this.__internal__oakUpgradeContainer.hidden
                                                  && this.__internal__oakUpgradeContainer.hiddenForAccessReason;
@@ -137,9 +137,9 @@ class AutomationItems
             if ((!this.__internal__oakUpgradeContainer.hidden || !wasOakItemHiddenForAccessReason)
                 && (!this.__internal__gemUpgradeContainer.hidden) || !wasGemsHiddenForAccessReason)
             {
-                clearInterval(watcher);
+                watcher.dispose();
             }
-        }.bind(this), 10000); // Check every 10 seconds
+        }.bind(this), { everySeconds: 10 });
     }
 
     /**
@@ -165,14 +165,15 @@ class AutomationItems
             if (this.__internal__autoOakUpgradeLoop === null)
             {
                 // Set auto-upgrade loop
-                this.__internal__autoOakUpgradeLoop = setInterval(this.__internal__oakItemUpgradeLoop.bind(this), 10000); // Runs every 10 seconds
+                this.__internal__autoOakUpgradeLoop = AutomationTriggers.watch(App.game.wallet.currencies,
+                    this.__internal__oakItemUpgradeLoop.bind(this), { everySeconds: 10, minDelay: 1000 });
                 this.__internal__oakItemUpgradeLoop();
             }
         }
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoOakUpgradeLoop);
+            this.__internal__autoOakUpgradeLoop?.dispose();
             this.__internal__autoOakUpgradeLoop = null;
         }
     }
@@ -205,14 +206,15 @@ class AutomationItems
             if (this.__internal__autoGemUpgradeLoop === null)
             {
                 // Set auto-upgrade loop
-                this.__internal__autoGemUpgradeLoop = setInterval(this.__internal__gemUpgradeLoop.bind(this), 10000); // Runs every 10 seconds
+                this.__internal__autoGemUpgradeLoop = AutomationTriggers.watch(App.game.gems.gemWallet,
+                    this.__internal__gemUpgradeLoop.bind(this), { everySeconds: 10, minDelay: 1000 });
                 this.__internal__gemUpgradeLoop();
             }
         }
         else
         {
             // Unregister the loop
-            clearInterval(this.__internal__autoGemUpgradeLoop);
+            this.__internal__autoGemUpgradeLoop?.dispose();
             this.__internal__autoGemUpgradeLoop = null;
         }
     }

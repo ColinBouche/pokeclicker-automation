@@ -69,14 +69,17 @@ class AutomationUnderground
             if (this.__internal__autoMiningLoop === null)
             {
                 // Set auto-mine loop
-                this.__internal__autoMiningLoop = setInterval(this.__internal__miningLoop.bind(this), 10000); // Runs every 10 seconds
+                this.__internal__autoMiningLoop = AutomationTriggers.watch(
+                    [UndergroundToolType.Hammer, UndergroundToolType.Chisel, UndergroundToolType.Bomb, UndergroundToolType.Survey]
+                        .map(type => App.game.underground.tools.getTool(type).canUseTool),
+                    this.__internal__miningLoop.bind(this), { everySeconds: 10 });
                 this.__internal__miningLoop();
             }
         }
         else
         {
             // Unregister the loops
-            clearInterval(this.__internal__autoMiningLoop);
+            this.__internal__autoMiningLoop?.dispose();
             this.__internal__autoMiningLoop = null;
         }
     }
@@ -147,15 +150,15 @@ class AutomationUnderground
      */
     static __internal__setUndergroundUnlockWatcher()
     {
-        let watcher = setInterval(function()
+        const watcher = AutomationTriggers.watch([], function()
         {
             if (App.game.underground.canAccess())
             {
-                clearInterval(watcher);
+                watcher.dispose();
                 this.__internal__undergroundContainer.hidden = false;
                 this.toggleAutoMining();
             }
-        }.bind(this), 10000); // Check every 10 seconds
+        }.bind(this), { everySeconds: 10 });
     }
 
     /**

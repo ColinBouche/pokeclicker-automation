@@ -206,7 +206,8 @@ class AutomationTrivia
         // Set the initial value
         this.__internal__refreshGotoLocationTrivia();
 
-        setInterval(this.__internal__refreshGotoLocationTrivia.bind(this), 1000); // Refresh every 1s
+        AutomationTriggers.watch([],
+            this.__internal__refreshGotoLocationTrivia.bind(this), { everySeconds: 1 });
     }
 
     /**
@@ -318,7 +319,8 @@ class AutomationTrivia
         this.__internal__refreshRoamingRouteTrivia();
 
         // Refresh every 1s (The route changes every 8h, but the player might change map)
-        setInterval(this.__internal__refreshRoamingRouteTrivia.bind(this), 1000);
+        AutomationTriggers.watch([],
+            this.__internal__refreshRoamingRouteTrivia.bind(this), { everySeconds: 1 });
     }
 
     /**
@@ -425,7 +427,8 @@ class AutomationTrivia
         // Set the initial value
         this.__internal__refreshEvolutionTrivia();
 
-        setInterval(this.__internal__refreshEvolutionTrivia.bind(this), 1000); // Refresh every 1s
+        AutomationTriggers.watch([],
+            this.__internal__refreshEvolutionTrivia.bind(this), { everySeconds: 1 });
     }
 
     /**
@@ -568,7 +571,8 @@ class AutomationTrivia
 
         // Set the initial value
         this.__internal__refreshBulletinBoardTrivia();
-        setInterval(this.__internal__refreshBulletinBoardTrivia.bind(this), 10000); // Refresh every 10s (changes does not occur that often)
+        AutomationTriggers.watch([],
+            this.__internal__refreshBulletinBoardTrivia.bind(this), { everySeconds: 10 });
     }
 
     /**
