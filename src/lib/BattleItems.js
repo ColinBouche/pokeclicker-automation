@@ -16,7 +16,7 @@ class AutomationBattleItems
             const storage = Automation.Utils.LocalStorage;
             const container = document.createElement("div");
             menu.AutomationButtonsDiv.appendChild(container);
-            container.style.paddingTop = "8px";
+            container.style.paddingTop = "1px";
 
             // Preserve selections made before the master switch was introduced.
             storage.setDefaultValue(this.featureKey, this.selectedNames().length > 0);
@@ -217,27 +217,44 @@ class AutomationBattleItems
         // Discount our own flute so its bonus doesn't cause repeated on/off cycles.
         const damage = ([, flute, calculate]) => calculate() /
             (this.managed.has(flute) && player.effectList[flute]() ? ItemList[flute].getMultiplier() : 1);
-        const savesHit = (attack, bonus) => attack > 0 && Math.ceil(hp / (attack * bonus)) < Math.ceil(hp / attack);
         const values = attacks.map(damage);
-        if (values.some(value => value >= hp)) return;
-        // With fast clicks the opponent may never see a party attack.
-        const clicksPerAttack = clicking ? Math.floor(GameConstants.BATTLE_TICK /
-            Math.max(50, Number(Automation.Utils.LocalStorage.getValue(Automation.Click.Settings.ClickInterval)) || 50)) : 0;
+        if (values[0] >= hp || (!clicking && values[1] >= hp)) return;
+
+        const interval = Math.max(50, Number(Automation.Utils.LocalStorage.getValue(Automation.Click.Settings.ClickInterval)) || 50);
+        const clicksPerAttack = clicking ? Math.floor(GameConstants.BATTLE_TICK / interval) : 0;
+        const savesHit = (index, bonus) =>
+        {
+            const attack = values[index];
+            if (attack <= 0) return false;
+            const boostedHits = Math.ceil(hp / (attack * bonus));
+            if (boostedHits >= Math.ceil(hp / attack)) return false;
+
+            // Even a single lethal party hit can be slower than several clicks.
+            if (index === 0 && values[1] >= hp)
+            {
+                const state = App.game.gameState;
+                const states = GameConstants.GameState;
+                const battle = state === states.gym ? GymBattle : state === states.dungeon ? DungeonBattle
+                    : state === states.temporaryBattle ? TemporaryBattleBattle : Battle;
+                return boostedHits * interval < GameConstants.BATTLE_TICK - battle.counter;
+            }
+            return true;
+        };
         const clicksFinishFirst = () => clicksPerAttack * values[0] >= hp;
         for (const [index, [item]] of attacks.entries())
         {
             if (item === "xAttack" && clicksFinishFirst()) continue;
-            if (savesHit(values[index], ItemList[item].multiplyBy) && use(item))
+            if (savesHit(index, ItemList[item].multiplyBy) && use(item))
             {
                 values[index] = damage(attacks[index]);
-                if (values[index] >= hp) return;
+                if (values[0] >= hp) return;
             }
         }
         for (const [index, [, flute]] of attacks.entries())
         {
             if (flute === "Yellow_Flute" && clicksFinishFirst()) continue;
             const bonus = ItemList[flute].getMultiplier();
-            if (this.enabled.has(flute) && savesHit(values[index], bonus))
+            if (this.enabled.has(flute) && savesHit(index, bonus))
             {
                 needed.add(flute);
                 if (values[index] * bonus >= hp && (player.effectList[flute]()

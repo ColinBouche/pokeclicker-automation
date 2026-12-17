@@ -240,3 +240,44 @@ test("projected damage excludes live, unavailable, unselected and challenge-bloc
     game.challenges.list.disableBattleItems.active(true);
     expect(auto.projectedAttackBonuses()).toEqual(base);
 });
+
+test.each([
+    [9000000, 0, ["xClick"]],
+    [9100000, 0, ["xClick", "Black_Flute"]],
+    [9000000, 900, []]
+])("Galar clicks against %i HP with %i ms elapsed on the party timer", (hp, elapsed, expected) =>
+{
+    Automation.Click.isFeatureActive(true);
+    auto.enabled = new Set(["xAttack", "xClick", "Yellow_Flute", "Black_Flute"]);
+    enemy.health(hp);
+    Battle.counter = elapsed;
+    jest.spyOn(game.party, "calculatePokemonAttack").mockReturnValue(16000000);
+    jest.spyOn(game.party, "calculateClickAttack").mockImplementation(() =>
+        (player.effectList.xClick() ? 2250000 : 1500000) * (player.effectList.Black_Flute() ? 1.1 : 1));
+    try
+    {
+        auto.update();
+        auto.update();
+        expect(used()).toEqual(expected);
+        expect(Boolean(player.effectList.Black_Flute())).toBe(expected.includes("Black_Flute"));
+    }
+    finally
+    {
+        jest.restoreAllMocks();
+        Battle.counter = 0;
+    }
+});
+
+test("refreshing attack estimates reruns token farming immediately unless movement is paused", () =>
+{
+    const run = jest.fn();
+    Automation.Utils.isInInstanceState = () => false;
+    AutomationFocus.__internal__activeFocus = { id: "DungeonTokens", run };
+    AutomationFocus.__internal__refreshFarmingLocation();
+    expect(run).toHaveBeenCalledTimes(1);
+    AutomationFocus.__paused = true;
+    AutomationFocus.__internal__refreshFarmingLocation();
+    expect(run).toHaveBeenCalledTimes(1);
+    AutomationFocus.__paused = false;
+    AutomationFocus.__internal__activeFocus = null;
+});
