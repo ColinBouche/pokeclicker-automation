@@ -33,6 +33,7 @@ class AutomationFocusQuests
                        + Automation.Menu.TooltipSeparator
                        + "⚠️ You will hardly be able to manually play with this mode enabled",
                 run: function() { this.__internal__start(); }.bind(this),
+                pause: function() { Automation.Utils.Pokeball.disableAutomationFilter(); },
                 stop: function() { this.__internal__stop(); }.bind(this),
                 isUnlocked: function() { return App.game.quests.isDailyQuestsUnlocked(); },
                 refreshRateAsMs: Automation.Focus.__noFunctionalityRefresh
@@ -261,6 +262,13 @@ class AutomationFocusQuests
     {
         this.__internal__claimCompletedQuests();
         this.__internal__selectNewQuests();
+
+        // Leave battles and travel to Gems, including while waiting for an instance to end.
+        if (Automation.Focus.__paused)
+        {
+            this.__internal__workOnBackgroundQuests();
+            return;
+        }
 
         const filteredQuests = this.__internal__getFilteredCurrentQuests();
 

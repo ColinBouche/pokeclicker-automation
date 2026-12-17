@@ -33,8 +33,13 @@ route.moveToTown = jest.fn(name => player.town.name = name);
 const gym = { Name: "Leader", Town: "Gym town", Rate: 1 };
 const Automation = {
     InitSteps: { BuildMenu: 0, Finalize: 1 },
+    Click: { Settings: {}, toggleAutoClick: jest.fn() },
+    Hatchery: { Settings: {}, toggleAutoHatchery: jest.fn() },
+    Underground: { Settings: {}, toggleAutoMining: jest.fn() },
+    Farm: { Settings: {}, toggleAutoFarming: jest.fn() },
     Utils: {
         Route: route,
+        Pokeball: { disableAutomationFilter: jest.fn() },
         isInstanceOf: (quest, type) => quest === type,
         isInInstanceState: () => [states.dungeon, states.battleFrontier].includes(game.gameState),
         Battle: {
@@ -321,5 +326,58 @@ test("lowering the start threshold releases Quests before a Frontier loss", () =
         settings.set(Automation.Focus.Settings.FeatureEnabled, "false");
         Automation.Focus.__internal__toggleFocus(false);
         Automation.Focus.__internal__focusSelectElem.value = "XP";
+    }
+});
+
+test.each(["MineItemsQuest", "HatchEggsQuest"])("claims and replaces a completed %s while Gems controls movement", type =>
+{
+    const completed = {
+        constructor: { name: type }, isCompleted: jest.fn(() => false),
+        claimed: jest.fn(() => false), inProgress: () => true
+    };
+    const replacement = {
+        constructor: { name: "DefeatPokemonsQuest" }, isCompleted: () => false,
+        inProgress: () => false, begin: jest.fn()
+    };
+    game.quests = {
+        currentQuests: () => [completed],
+        questList: () => [completed, replacement],
+        claimQuest: jest.fn(() => completed.claimed.mockReturnValue(true)),
+        canStartNewQuest: () => completed.claimed() && !replacement.begin.mock.calls.length
+    };
+    settings.set("Focus-" + type + "-Enabled", "true");
+    settings.set("Focus-DefeatPokemonsQuest-Enabled", "true");
+    settings.set(Automation.Focus.Settings.FeatureEnabled, "true");
+    Automation.Focus.__internal__functionalities = [];
+    AutomationFocusQuests.__registerFunctionalities(Automation.Focus.__internal__functionalities);
+    Automation.Focus.__internal__focusSelectElem.value = "Quests";
+    const workOnQuest = jest.spyOn(AutomationFocusQuests, "__internal__workOnQuest").mockImplementation(() => {});
+    try
+    {
+        Automation.Focus.initialize(Automation.InitSteps.Finalize);
+        workOnQuest.mockClear();
+        balances[0] = 50;
+        farming.initialize(Automation.InitSteps.Finalize);
+        completed.isCompleted.mockReturnValue(true);
+        jest.advanceTimersByTime(2000);
+
+        expect(game.quests.claimQuest).toHaveBeenCalledWith(0);
+        expect(game.quests.claimQuest).toHaveBeenCalledTimes(1);
+        expect(replacement.begin).toHaveBeenCalledTimes(1);
+        expect(workOnQuest).not.toHaveBeenCalled();
+        expect(Automation.Hatchery.toggleAutoHatchery).toHaveBeenLastCalledWith(true);
+        expect(Automation.Underground.toggleAutoMining).toHaveBeenLastCalledWith(true);
+
+        balances[0] = 200;
+        jest.advanceTimersByTime(10000);
+        expect(workOnQuest).toHaveBeenCalled();
+    }
+    finally
+    {
+        settings.set(Automation.Focus.Settings.FeatureEnabled, "false");
+        Automation.Focus.__internal__toggleFocus(false);
+        Automation.Focus.__internal__focusSelectElem.value = "XP";
+        workOnQuest.mockRestore();
+        delete game.quests;
     }
 });
