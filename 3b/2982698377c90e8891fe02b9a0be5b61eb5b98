@@ -1,0 +1,27 @@
+src/Automation.js
+  s_66c0e6cf4b5993::t_74dbadf2533a7c 19,77
+src/ComponentLoader.js
+  s_66c0e6cf4b5993::t_74dbadf2533a7c 54
+tst/tests/BattleItems.test.in.js
+  s_66c0e6cf4b5993::t_22d1edf2fb6a4d 1-7,9-10,12-17,19-57,61-144,171
+  s_66c0e6cf4b5993::t_de446d7848b936 8,11,18,58-60,145-170
+src/lib/BattleItems.js
+  s_66c0e6cf4b5993::t_de446d7848b936 4,13,134,175-178,181,190,195-196
+  s_66c0e6cf4b5993::t_74dbadf2533a7c 1-3,5-12,14-133,135-174,179-180,182-189,191-194,197-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3b2982698377c90e8891fe02b9a0be5b61eb5b98",
+  "prompts": {},
+  "sessions": {
+    "s_66c0e6cf4b5993": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284fe-bc1a-7411-905c-7b264e2000c0",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
