@@ -1,0 +1,26 @@
+src/lib/Focus/Quests.js
+  s_c675cf2da83531::t_d63bd14281f95f 36,267-272
+  s_c675cf2da83531::t_6f79590ffc845b 273
+src/lib/Focus.js
+  s_c675cf2da83531::t_d63bd14281f95f 395-401
+tst/tests/GemFarming.test.in.js
+  s_c675cf2da83531::t_d63bd14281f95f 45-48,51,389-399,401-415,417-418,423-430,435-444
+  s_c675cf2da83531::t_3c4393aab2bf5a 388,400,416,419-422,431-434
+  s_c675cf2da83531::t_8e75fa9dc29f60 445
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2211b60594534ff2a7f8486de2360fc5e9d04c34",
+  "prompts": {},
+  "sessions": {
+    "s_c675cf2da83531": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27edc-a4a4-7da1-ba7e-519ca77615e1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
