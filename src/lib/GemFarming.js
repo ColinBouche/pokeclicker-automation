@@ -78,32 +78,54 @@ class AutomationGemFarming
                       + "To farm a specific gem type,\n"
                       + 'use the "Focus on" feature.';
 
-        const row = document.createElement("label");
+        const row = document.createElement("div");
         row.style.display = "block";
         row.classList.add("hasAutomationTooltip");
         row.setAttribute("automation-tooltip-text", tooltip);
         row.textContent = label;
         panel.appendChild(row);
 
-        const input = document.createElement("input");
+        const input = Automation.Menu.createTextInputElement(-1, "[0-9]");
         input.id = key;
-        input.type = "number";
-        input.min = "0";
-        input.style.width = "110px";
-        input.style.marginLeft = "4px";
-        input.value = Automation.Utils.LocalStorage.getValue(key);
-        input.onchange = function()
+        input.setAttribute("aria-label", label);
+        input.style.margin = "0px 4px";
+        input.style.textAlign = "left";
+        input.innerText = Automation.Utils.LocalStorage.getValue(key);
+        row.appendChild(input);
+
+        const checkmark = Automation.Menu.createAnimatedCheckMarkElement();
+        checkmark.style.paddingLeft = "3px";
+        checkmark.style.position = "relative";
+        checkmark.style.bottom = "3px";
+        row.appendChild(checkmark);
+
+        const storage = Automation.Utils.LocalStorage;
+        const isValid = () =>
             {
-                const value = input.valueAsNumber;
-                const storage = Automation.Utils.LocalStorage;
+                const value = Number(input.innerText);
                 const lower = (key === this.Settings.Lower) ? value : Number(storage.getValue(this.Settings.Lower));
                 const upper = (key === this.Settings.Upper) ? value : Number(storage.getValue(this.Settings.Upper));
-                if (!Number.isSafeInteger(value) || (lower < 0) || (lower >= upper))
+                return /^\d+$/.test(input.innerText) && Number.isSafeInteger(value) && (lower < upper);
+            };
+
+        let saveTimeout = null;
+        const save = () =>
+            {
+                if (saveTimeout === null)
                 {
-                    input.value = storage.getValue(key);
+                    return;
+                }
+                clearTimeout(saveTimeout);
+                saveTimeout = null;
+                input.classList.remove("invalid");
+                if (!isValid())
+                {
+                    input.innerText = storage.getValue(key);
                     Automation.Notifications.sendWarningNotif("Use whole numbers with 0 ≤ lower < upper.", "Gems");
                     return;
                 }
+
+                const value = Number(input.innerText);
                 // Rebuild pending requests when the player lowers the start threshold.
                 // Balance increases alone must still refill to the stop threshold.
                 if ((key === this.Settings.Lower) && (value < Number(storage.getValue(key))))
@@ -111,12 +133,20 @@ class AutomationGemFarming
                     this.__internal__needed.clear();
                 }
                 storage.setValue(key, value);
+                Automation.Menu.showCheckmark(checkmark);
                 if (this.__internal__scanTimer !== null)
                 {
                     this.__internal__scan();
                 }
-            }.bind(this);
-        row.appendChild(input);
+            };
+
+        input.oninput = function()
+            {
+                input.classList.toggle("invalid", !isValid());
+                clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(save, 3000);
+            };
+        input.onblur = save;
     }
 
     /**
