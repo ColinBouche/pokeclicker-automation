@@ -133,6 +133,7 @@ test("a new flute cannot exhaust an existing flute's gems", () =>
 
 test("saved settings start one watcher and disabling the last feature stops it", () =>
 {
+    settings.set(auto.featureKey, "true");
     settings.set("BattleItems-White_Flute", "true");
     auto.configure();
     jest.runAllTimers();
@@ -168,4 +169,17 @@ test("Time Flute stays on when its own bonus extends the timer past ten seconds"
     auto.update();
     expect(used()).toEqual(["Dowsing_machine", "Time_Flute"]);
     expect(player.effectList.Time_Flute()).toBeGreaterThan(0);
+});
+
+test("the master switch stops managed flutes and retains individual selections", () =>
+{
+    settings.set("BattleItems-White_Flute", "true");
+    for (const enabled of [false, true, false, true])
+    {
+        settings.set(auto.featureKey, String(enabled));
+        auto.configure();
+        jest.runAllTimers();
+        expect(Boolean(player.effectList.White_Flute())).toBe(enabled);
+        expect(Battle.enemyPokemon.listenerCount()).toBe(Number(enabled));
+    }
 });

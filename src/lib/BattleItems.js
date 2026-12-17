@@ -18,6 +18,7 @@ class AutomationBattleItems
         Blue_Flute: "Boost EVs during eligible catch attempts."
     };
 
+    static featureKey = "BattleItems-Enabled";
     static enabled = new Set();
     static managed = new Set();
     static watcher = null;
@@ -27,22 +28,40 @@ class AutomationBattleItems
         if (step === Automation.InitSteps.BuildMenu)
         {
             const menu = Automation.Menu;
-            const container = menu.AutomationButtonsDiv;
+            const storage = Automation.Utils.LocalStorage;
+            const container = document.createElement("div");
+            menu.AutomationButtonsDiv.appendChild(container);
             menu.addSeparator(container);
-            container.appendChild(menu.createTitleElement("Auto Battle Items"));
-            for (const group of [this.items, this.flutes])
+
+            // Preserve selections made before the master switch was introduced.
+            storage.setDefaultValue(this.featureKey, this.selectedNames().length > 0);
+            const master = menu.addAutomationButton("Battle Items", this.featureKey,
+                "Use selected battle items and flutes when needed.", container);
+            master.addEventListener("click", () => this.configure());
+
+            const panel = menu.addSettingPanel(container);
+            const title = menu.createTitleElement("Auto Battle Items");
+            title.style.marginBottom = "10px";
+            panel.appendChild(title);
+            for (const [label, group] of [["Battle Items", this.items], ["Flutes", this.flutes]])
             {
-                const section = document.createElement("details");
-                const title = document.createElement("summary");
-                title.textContent = group === this.items ? "Battle Items" : "Flutes";
-                section.appendChild(title);
-                container.appendChild(section);
+                const tab = menu.addTabElement(panel, label, "automationBattleItemsSettings");
                 for (const [name, tooltip] of Object.entries(group))
                 {
                     const key = "BattleItems-" + name;
-                    Automation.Utils.LocalStorage.setDefaultValue(key, false);
-                    const button = menu.addAutomationButton(ItemList[name].displayName, key, tooltip, section);
+                    storage.setDefaultValue(key, false);
+                    const row = document.createElement("div");
+                    row.style.cssText = "display:flex;align-items:center;gap:8px;padding:3px 0";
+                    row.classList.add("hasAutomationTooltip", "toggleAutomationTooltip");
+                    row.setAttribute("automation-tooltip-text", tooltip);
+                    const icon = document.createElement("img");
+                    icon.src = ItemList[name].image;
+                    icon.height = 25;
+                    icon.alt = "";
+                    const button = menu.addLocalStorageBoundToggleButton(key);
                     button.addEventListener("click", () => this.configure());
+                    row.append(button, icon, ItemList[name].displayName);
+                    tab.appendChild(row);
                 }
             }
         }
@@ -52,11 +71,16 @@ class AutomationBattleItems
         }
     }
 
+    static selectedNames()
+    {
+        const names = [...Object.keys(this.items), ...Object.keys(this.flutes)];
+        return names.filter(name => Automation.Utils.LocalStorage.getValue("BattleItems-" + name) === "true");
+    }
+
     static configure()
     {
         const storage = Automation.Utils.LocalStorage;
-        const names = [...Object.keys(this.items), ...Object.keys(this.flutes)];
-        this.enabled = new Set(names.filter(name => storage.getValue("BattleItems-" + name) === "true"));
+        this.enabled = new Set(storage.getValue(this.featureKey) === "true" ? this.selectedNames() : []);
         this.watcher?.dispose();
         this.watcher = null;
         for (const name of Object.keys(this.flutes))
