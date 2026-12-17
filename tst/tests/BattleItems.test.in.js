@@ -31,7 +31,7 @@ const ItemHandler = { useItem: jest.fn(name =>
     return true;
 }) };
 const FluteEffectRunner = {
-    numActiveFlutes: () => Object.keys(auto.flutes).filter(name => player.effectList[name]()).length,
+    numActiveFlutes: () => auto.flutes.filter(name => player.effectList[name]()).length,
     getLowestGem: jest.fn(() => 100),
     removeEffect: name => { player.effectList[name](0); player.itemList[name](1); }
 };
@@ -61,12 +61,15 @@ beforeEach(() =>
     auto.managed.clear();
     auto.enabled.clear();
     game.gameState = 1;
+    DungeonRunner.fighting(false);
+    DungeonRunner.timeLeft(20000);
+    DungeonRunner.timeBonus(1);
     game.party.caughtPokemon = [{ level: 100 }];
     game.challenges.list.disableBattleItems.active(false);
     Battle.enemyPokemon(enemy);
     Battle.catching(false);
     enemy.health(140);
-    for (const name of [...Object.keys(auto.items), ...Object.keys(auto.flutes)])
+    for (const name of [...auto.items, ...auto.flutes])
     {
         player.itemList[name] = observable(2);
         player.effectList[name] = observable(0);
@@ -182,4 +185,20 @@ test("the master switch stops managed flutes and retains individual selections",
         expect(Boolean(player.effectList.White_Flute())).toBe(enabled);
         expect(Battle.enemyPokemon.listenerCount()).toBe(Number(enabled));
     }
+});
+
+test.each([
+    [100, ["Lucky_incense", "Time_Flute", "Black_Flute", "Yellow_Flute"]],
+    [2, ["Lucky_incense", "Time_Flute"]],
+    [0, ["Lucky_incense", "Black_Flute", "Yellow_Flute"]]
+])("timed fights prioritize Time Flute before both attack flutes with %i time gems", (gems, expected) =>
+{
+    game.gameState = GameConstants.GameState.dungeon;
+    DungeonRunner.fighting(true);
+    Automation.Click.isFeatureActive(true);
+    enemy.health(210);
+    auto.enabled = new Set(["Black_Flute", "Yellow_Flute", "Time_Flute", "Lucky_incense"]);
+    FluteEffectRunner.getLowestGem.mockImplementation(name => name === "Time_Flute" ? gems : 100);
+    auto.update();
+    expect(used()).toEqual(expected);
 });

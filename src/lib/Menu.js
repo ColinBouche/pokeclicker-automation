@@ -1234,6 +1234,12 @@ class AutomationMenu
                 color: #eeeeee;
                 text-align: center;
             }
+            .battleItemTooltip::before
+            {
+                width: max-content;
+                max-width: 320px;
+                white-space: normal;
+            }
             .hasAutomationTooltip[automation-tooltip-disable-reason]::before
             {
                 content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='207' height='20'%3E%3Ctext x='0' y='17' style='fill:%23f24444; font-weight: 600; font-size:.900rem;'%3EDisabled for the following reason:%3C/text%3E%3C/svg%3E")

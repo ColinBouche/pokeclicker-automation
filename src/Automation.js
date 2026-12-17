@@ -67,6 +67,7 @@ class Automation
 
                     // 'Automation' panel
                     this.Click.initialize(initStep);
+                    this.BattleItems.initialize(initStep);
                     this.Focus.initialize(initStep);
                     this.GemFarming.initialize(initStep);
                     this.Hatchery.initialize(initStep);
@@ -74,7 +75,6 @@ class Automation
                     this.Farm.initialize(initStep);
                     this.Shop.initialize(initStep);
                     this.Items.initialize(initStep);
-                    this.BattleItems.initialize(initStep);
                     this.Notifications.initialize(initStep);
 
                     // 'Trivia' panel
