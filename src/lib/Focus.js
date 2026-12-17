@@ -392,6 +392,13 @@ class AutomationFocus
             enable = (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true");
         }
 
+        // Some tasks can continue background work while Gems controls movement.
+        if (enable && this.__paused && this.__internal__activeFocus?.pause)
+        {
+            this.__internal__activeFocus.pause();
+            return;
+        }
+
         if (enable && !this.__paused)
         {
             // Only set a loop if there is none active
