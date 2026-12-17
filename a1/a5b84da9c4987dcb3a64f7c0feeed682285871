@@ -1,0 +1,25 @@
+src/lib/Focus.js
+  s_66c0e6cf4b5993::t_b47708cba86ec1 54-63,354,359
+src/lib/Menu.js
+  s_66c0e6cf4b5993::t_b47708cba86ec1 1511
+src/lib/BattleItems.js
+  s_66c0e6cf4b5993::t_b47708cba86ec1 19,221-242,247,250,257
+tst/tests/BattleItems.test.in.js
+  s_66c0e6cf4b5993::t_30c5095158666a 243-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a1a5b84da9c4987dcb3a64f7c0feeed682285871",
+  "prompts": {},
+  "sessions": {
+    "s_66c0e6cf4b5993": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284fe-bc1a-7411-905c-7b264e2000c0",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
