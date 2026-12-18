@@ -22,9 +22,29 @@ class AutomationGemFarming
             Automation.Utils.LocalStorage.setDefaultValue(this.Settings.Lower, 0);
             Automation.Utils.LocalStorage.setDefaultValue(this.Settings.Upper, 10000);
 
-            this.__internal__buildMenu();
+            // Reserve the menu position without adding controls or a separator while locked.
+            const container = document.createElement("div");
+            Automation.Menu.AutomationButtonsDiv.appendChild(container);
+            if (App.game.gems.canAccess())
+            {
+                this.__internal__buildMenu(container);
+            }
+            else
+            {
+                container.hidden = true;
+                const watcher = setInterval(() =>
+                    {
+                        if (App.game.gems.canAccess())
+                        {
+                            clearInterval(watcher);
+                            this.__internal__buildMenu(container);
+                            container.hidden = false;
+                            this.__internal__toggleGemFarming();
+                        }
+                    }, 5000);
+            }
         }
-        else if (initStep == Automation.InitSteps.Finalize)
+        else if ((initStep == Automation.InitSteps.Finalize) && App.game.gems.canAccess())
         {
             this.__internal__toggleGemFarming();
         }
@@ -45,10 +65,8 @@ class AutomationGemFarming
     /**
      * @brief Builds the Gems button and its advanced settings panel
      */
-    static __internal__buildMenu()
+    static __internal__buildMenu(container)
     {
-        const container = document.createElement("div");
-        Automation.Menu.AutomationButtonsDiv.appendChild(container);
         Automation.Menu.addSeparator(container);
 
         const tooltip = "Automatically farms gems when their balance\n"
