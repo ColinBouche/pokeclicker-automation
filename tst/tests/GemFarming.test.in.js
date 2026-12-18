@@ -57,12 +57,13 @@ const Automation = {
             getGameTickCountNeededToDefeatPokemon: () => 1
         },
         Gym: { findBestGymForFarmingType: type => type === 1 ? gym : null },
-        LocalStorage: { getValue: key => settings.get(key), setValue: (key, value) => settings.set(key, String(value)) }
+        LocalStorage: { setDefaultValue: jest.fn(), getValue: key => settings.get(key), setValue: (key, value) => settings.set(key, String(value)) }
     },
     Gym: { Settings: { FeatureEnabled: "gym" }, GymSelectElem: {}, startAutoFight: jest.fn() },
     Dungeon: { Settings: { FeatureEnabled: "dungeon" }, stopAfterThisRun: jest.fn() },
     BattleFrontier: { Settings: { FeatureEnabled: "frontier" }, ForceStop: jest.fn() },
     Menu: {
+        AutomationButtonsDiv: { appendChild: jest.fn() },
         createTextInputElement: jest.fn(() => ({
             style: {}, classList: { toggle: jest.fn(), remove: jest.fn() }, setAttribute: jest.fn()
         })),
@@ -253,6 +254,49 @@ test("Focus stays paused during refills and resumes once with its saved preferen
     expect(task.run).toHaveBeenCalledTimes(2);
     expect(settings.get(Automation.Focus.Settings.FeatureEnabled)).toBe("true");
     Automation.Focus.__internal__toggleFocus(false);
+});
+
+test.each([false, true])("Gems menu follows Gem Box access (initially unlocked: %s)", unlocked =>
+{
+    const advanceUnlockCheck = () =>
+    {
+        game.statistics.secondsPlayed(game.statistics.secondsPlayed() + 5);
+        jest.advanceTimersByTime(0);
+    };
+    const container = { hidden: false };
+    const access = jest.spyOn(game.gems, "canAccess").mockReturnValue(unlocked);
+    const build = jest.spyOn(farming, "__internal__buildMenu").mockImplementation(() => {});
+    const toggle = jest.spyOn(farming, "__internal__toggleGemFarming");
+    global.document = { createElement: () => container };
+    try
+    {
+        farming.initialize(Automation.InitSteps.BuildMenu);
+        farming.initialize(Automation.InitSteps.Finalize);
+        expect(Automation.Menu.AutomationButtonsDiv.appendChild).toHaveBeenCalledWith(container);
+        if (!unlocked)
+        {
+            advanceUnlockCheck();
+            expect(container.hidden).toBe(true);
+            expect(build).not.toHaveBeenCalled();
+            expect(toggle).not.toHaveBeenCalled();
+
+            access.mockReturnValue(true);
+            advanceUnlockCheck();
+        }
+
+        advanceUnlockCheck();
+        expect(container.hidden).toBe(false);
+        expect(build).toHaveBeenCalledWith(container);
+        expect(build).toHaveBeenCalledTimes(1);
+        expect(toggle).toHaveBeenCalledTimes(1);
+    }
+    finally
+    {
+        delete global.document;
+        access.mockRestore();
+        build.mockRestore();
+        toggle.mockRestore();
+    }
 });
 
 function buildThresholdInput(key)
