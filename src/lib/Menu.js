@@ -357,7 +357,8 @@ class AutomationMenu
                 button.disabled = false;
             }
 
-            button.click();
+            // Run the button handlers without triggering the game's outside-click handlers.
+            button.dispatchEvent(new MouseEvent("click", { bubbles: false }));
 
             button.disabled = disableState;
         }
