@@ -1,4 +1,6 @@
 import "src/lib/BattleItems.js";
+import "src/lib/Utils/RunEstimate.js";
+import "src/lib/Instances/Dungeon.js";
 import "src/lib/Triggers.js";
 import "tst/stubs/observable.stub.js";
 
@@ -8,19 +10,24 @@ const auto = AutomationBattleItems;
 const PokemonType = { Grass: 1, Dark: 2, Fire: 3 };
 const GameConstants = {
     GameState: { fighting: 1, gym: 2, dungeon: 3, temporaryBattle: 4, battleFrontier: 5 },
+    DungeonTileType: { enemy: 1, chest: 2, boss: 3, ladder: 4, entrance: 5, empty: 6 },
+    DUNGEON_TICK: 100, DUNGEON_LADDER_BONUS: 10000,
+    Pokeball: { None: -1 }, ShadowStatus: { Shadow: 1 },
     BATTLE_TICK: 1000, Currency: { money: 0 }, Pokerus: { Contagious: 2 }
 };
-const DungeonBattle = { counter: 0 };
+const DungeonBattle = { counter: 0, trainer: observable(null), trainerPokemonIndex: observable(0) };
+const EncounterType = { dungeon: 1, dungeonBoss: 2, trainer: 3, mimic: 4 };
+const PokemonHelper = { getPokemonByName: name => ({ id: name, type1: name }) };
 const Battle = { counter: 0, enemyPokemon: observable(null), catching: observable(false) };
 const DungeonRunner = { timeBonus: observable(1), fighting: observable(false), timeLeft: observable(20000) };
-const GymBattle = { counter: 0, gym: { moneyReward: 0 } };
+const GymBattle = { counter: 0, index: observable(0), gym: { moneyReward: 0, getPokemonList: () => [] } };
 const GymRunner = { timeBonus: observable(1), running: observable(false), timeLeft: observable(20000) };
 const TemporaryBattleRunner = { running: observable(false) };
 const BattleFrontierRunner = { started: observable(false) };
 const pokemonMap = {};
 const settings = new Map();
 const Automation = {
-    BattleItems: auto,
+    BattleItems: auto, Dungeon: AutomationDungeon,
     Click: { Settings: { ClickInterval: "interval" }, isFeatureActive: observable(false) },
     Utils: { LocalStorage: {
         getValue: key => settings.get(key),
@@ -423,4 +430,148 @@ test("Time priority replaces managed damage flutes across consecutive dungeon fi
     auto.update();
     expect(used()).toEqual(["Yellow_Flute", "Time_Flute"]);
     expect(player.effectList.Yellow_Flute()).toBe(0);
+});
+
+describe("remaining run estimates", () =>
+{
+    const type = GameConstants.DungeonTileType;
+    const member = (name, maxHealth, shadow = 0) => ({
+        name, maxHealth, shadow, getBaseData: () => PokemonHelper.getPokemonByName(name)
+    });
+    const tile = (kind, visited = false, tier = "common") => ({
+        type: () => kind, isVisited: visited, isVisible: visited, metadata: { tier }
+    });
+    const flash = { apply: board => board[0].flat().forEach(t => t.isVisible = true) };
+    const estimate = () => new AutomationRunEstimate(DungeonRunner, enemy).requiredTime(1000, 0, 1, 50);
+    let floor;
+    beforeEach(() =>
+    {
+        settings.set(auto.timePriorityKey, "true");
+        settings.set(AutomationDungeon.Settings.SelectedChestMinRarity, "0");
+        auto.enabled = new Set(["Yellow_Flute", "Time_Flute"]);
+        game.gameState = GameConstants.GameState.dungeon;
+        DungeonRunner.fighting(true);
+        DungeonRunner.fightingBoss = observable(false);
+        DungeonRunner.defeatedBoss = observable(null);
+        DungeonRunner.chestsOpened = observable(0);
+        DungeonRunner.dungeon = {
+            baseHealth: 100, mimicList: [],
+            availableMinions: () => ["Wild"], weightList: [1],
+            availableBosses: () => [{ name: "Boss", baseHealth: 105 }], bossWeightList: [1]
+        };
+        floor = [[tile(type.boss), tile(type.enemy)], [tile(type.entrance, true), tile(type.enemy, true)]];
+        DungeonRunner.map = { board: () => [floor], playerPosition: () => ({ floor: 0, x: 1, y: 1 }), flash };
+        game.pokeballs = {
+            calculatePokeballToUse: jest.fn(() => -1),
+            calculateCatchTime: ball => [500, 1000][ball],
+            pokeballs: [{ quantity: () => 10 }, { quantity: () => 10 }]
+        };
+        enemy.health(50);
+    });
+    afterEach(() =>
+    {
+        DungeonRunner.map = null;
+        DungeonBattle.trainer(null);
+        DungeonBattle.trainerPokemonIndex(0);
+        AutomationDungeon.AutomationRequestedModes = [];
+        GymBattle.index(0);
+        GymBattle.gym.getPokemonList = () => [];
+    });
+
+    test.each([[2600, "Yellow_Flute"], [2900, "Time_Flute"]])("gym plans past the current one-hit opponent at %i ms", (time, flute) =>
+    {
+        game.gameState = GameConstants.GameState.gym;
+        GymRunner.running(true);
+        GymRunner.timeLeft(time);
+        GymBattle.index(1);
+        GymBattle.gym.getPokemonList = () => [member("Done", 99999), member("Now", 900), member("Last", 105)];
+        auto.update();
+        expect(used()).toEqual([flute]);
+    });
+
+    test("the current fight is counted once, with forced encounters and boss overrides", () =>
+    {
+        expect(estimate()).toBe(4300);
+        settings.set(AutomationDungeon.Settings.AvoidEncounters, "true");
+        expect(estimate()).toBe(3100);
+        settings.set(AutomationDungeon.Settings.SkipBoss, "true");
+        expect(estimate()).toBe(1100);
+        AutomationDungeon.AutomationRequestedModes = [AutomationDungeon.InternalModes.ForcePokemonFight];
+        expect(estimate()).toBe(4300);
+        expect(floor[0].every(t => !t.isVisible && !t.isVisited)).toBe(true);
+    });
+
+    test("catch delays change the chosen flute and the boss ball is separate", () =>
+    {
+        DungeonRunner.timeLeft(4000);
+        auto.update();
+        expect(used()).toEqual(["Time_Flute"]);
+        game.pokeballs.calculatePokeballToUse.mockReturnValue(0);
+        settings.set(AutomationDungeon.Settings.BossCatchPokeballToUse, "1");
+        expect(estimate()).toBe(6300);
+        auto.update();
+        expect(used()).toEqual(["Time_Flute", "Yellow_Flute"]);
+    });
+
+    test("selected chests require a move and scale boss HP, even without extra fights", () =>
+    {
+        DungeonRunner.dungeon.availableBosses = () => [{ name: "Boss", baseHealth: 100 }];
+        floor[0][1] = tile(type.chest);
+        expect(estimate()).toBe(3200);
+        settings.set(AutomationDungeon.Settings.SelectedChestMinRarity, "2");
+        expect(estimate()).toBe(2100);
+        AutomationDungeon.AutomationRequestedModes = [AutomationDungeon.InternalModes.ForceChestOpening];
+        expect(estimate()).toBe(3200);
+    });
+
+    test("remaining boss trainer team only pays catch time for shadow opponents", () =>
+    {
+        DungeonRunner.fightingBoss(true);
+        DungeonBattle.trainerPokemonIndex(1);
+        DungeonBattle.trainer({ getTeam: () => [member("Done", 900), member("Now", 900), member("Shadow", 105, 1)] });
+        game.pokeballs.calculatePokeballToUse.mockReturnValue(0);
+        expect(estimate()).toBe(3500);
+        expect(game.pokeballs.calculatePokeballToUse).toHaveBeenCalledTimes(1);
+    });
+
+    test("a pending catch uses the remaining animation time while waiting to move", () =>
+    {
+        DungeonRunner.fighting(false);
+        DungeonBattle.pokeball = () => 1;
+        Battle.catching(true);
+        enemy.health(0);
+        DungeonRunner.timeLeft(2900);
+        auto.update();
+        expect(used()).toEqual(["Time_Flute"]);
+        expect(auto.pendingCatch.end - Date.now()).toBe(1000);
+        jest.advanceTimersByTime(600);
+        expect(auto.pendingCatch.end - Date.now()).toBe(400);
+    });
+
+    test("without Flash, avoiding fights still includes an enemy before the exit", () =>
+    {
+        settings.set(AutomationDungeon.Settings.AvoidEncounters, "true");
+        DungeonRunner.map.flash = null;
+        expect(estimate()).toBe(4300);
+    });
+
+    test("minion weights include the full trainer team and only catchable targets", () =>
+    {
+        const trainer = { getTeam: () => [member("First", 1), member("Second", 1)] };
+        DungeonRunner.dungeon.availableMinions = () => ["Wild", trainer];
+        DungeonRunner.dungeon.weightList = [1, 3];
+        game.pokeballs.calculatePokeballToUse.mockImplementation(id => id === "Wild" ? 0 : -1);
+        // Current fight + movement + 25% of a wild fight and catch + 75% of a team + boss.
+        expect(estimate()).toBe(1000 + 300 + 0.25 * 1500 + 0.75 * 2000 + 2000);
+    });
+
+    test("the ladder bonus cannot rescue a floor that times out before reaching it", () =>
+    {
+        floor[0][0] = tile(type.ladder);
+        const second = [[tile(type.boss), tile(type.enemy)], [tile(type.entrance, true), tile(type.empty)]];
+        DungeonRunner.map.board = () => [floor, second];
+        expect(estimate()).toBe(2300);
+        DungeonRunner.dungeon.availableBosses = () => [{ name: "Boss", baseHealth: 1500 }];
+        expect(estimate()).toBeGreaterThan(8000);
+    });
 });
