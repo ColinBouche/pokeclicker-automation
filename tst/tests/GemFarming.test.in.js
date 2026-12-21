@@ -42,6 +42,7 @@ route.moveToTown = jest.fn(name => player.town.name = name);
 const gym = { Name: "Leader", Town: "Gym town", Rate: 1 };
 const Automation = {
     InitSteps: { BuildMenu: 0, Finalize: 1 },
+    BattleItems: { featureKey: "BattleItems-Enabled" },
     Click: { Settings: {}, toggleAutoClick: jest.fn() },
     Hatchery: { Settings: {}, toggleAutoHatchery: jest.fn() },
     Underground: { Settings: {}, toggleAutoMining: jest.fn() },

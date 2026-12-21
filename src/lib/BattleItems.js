@@ -4,6 +4,8 @@ class AutomationBattleItems
     static flutes = ["Yellow_Flute", "Black_Flute", "Time_Flute", "Red_Flute", "White_Flute", "Blue_Flute"];
 
     static featureKey = "BattleItems-Enabled";
+    static timePriorityKey = "BattleItems-PrioritizeTimeFlute";
+    static timedRun = null;
     static enabled = new Set();
     static managed = new Set();
     static watcher = null;
@@ -53,6 +55,15 @@ class AutomationBattleItems
                     row.append(button, icon, item.displayName);
                     tab.appendChild(row);
                 }
+                if (group === this.flutes)
+                {
+                    menu.addSeparator(tab);
+                    storage.setDefaultValue(this.timePriorityKey, false);
+                    const priority = menu.addLabeledAdvancedSettingsToggleButton(
+                        "Prioritize Time Flute over damage flutes", this.timePriorityKey,
+                        "Less gem used at the cost of slower battles", tab);
+                    priority.addEventListener("click", () => this.configure());
+                }
             }
         }
         else if (step === Automation.InitSteps.Finalize)
@@ -71,6 +82,7 @@ class AutomationBattleItems
     {
         const storage = Automation.Utils.LocalStorage;
         this.enabled = new Set(storage.getValue(this.featureKey) === "true" ? this.selectedNames() : []);
+        this.timedRun = null;
         this.watcher?.dispose();
         this.watcher = null;
         for (const name of this.flutes)
@@ -145,7 +157,8 @@ class AutomationBattleItems
         const enemy = Battle.enemyPokemon();
         const fighting = enemy?.isAlive() && (route || gym || temporary || frontier || (dungeon && DungeonRunner.fighting()));
         const catching = (route || dungeon || temporary) && Battle.catching() && enemy && !enemy.isAlive();
-        const attackFlutes = new Set();
+        const timer = dungeon ? DungeonRunner : gym ? GymRunner : temporary ? TemporaryBattleRunner : null;
+        const needed = new Set();
         const want = name => this.enabled.has(name);
         const use = name =>
         {
@@ -165,22 +178,14 @@ class AutomationBattleItems
                 use("Lucky_egg");
             if ((enemy.reward.currency === GameConstants.Currency.money && enemy.reward.amount > 0)
                 || (gym && GymBattle.gym.moneyReward > 0)) use("Lucky_incense");
-            this.planDamage(enemy, frontier, attackFlutes, use);
+            this.planDamage(enemy, frontier, needed, use, timer);
         }
 
-        // A Set preserves activation order when gems are too low to run every flute.
-        const needed = new Set();
-        if (want("Time_Flute"))
-        {
-            const timer = dungeon ? DungeonRunner : gym ? GymRunner : temporary ? TemporaryBattleRunner : null;
-            const chamber = game.purifyChamber;
-            if ((timer && (attackFlutes.size > 0 || timer.timeLeft() / timer.timeBonus() < 10000))
-                || (fighting && enemy.exp > 0 && chamber.currentFlow() < chamber.flowNeeded()
-                    && game.party.hasShadowPokemon() && PurifyChamber.requirements.isCompleted()))
-                needed.add("Time_Flute");
-        }
+        if (fighting && want("Time_Flute") && enemy.exp > 0 && game.party.hasShadowPokemon()
+            && game.purifyChamber.currentFlow() < game.purifyChamber.flowNeeded() && PurifyChamber.requirements.isCompleted())
+            needed.add("Time_Flute");
 
-        for (const flute of attackFlutes) needed.add(flute);
+        this.keepTimedFlutes(timer, fighting ? enemy : null, needed);
         if (route || dungeon) needed.add("White_Flute");
         if (catching && want("Blue_Flute") && enemy.ep > 0
             && game.party.getPokemon(enemy.id)?.pokerus >= GameConstants.Pokerus.Contagious) needed.add("Blue_Flute");
@@ -198,6 +203,42 @@ class AutomationBattleItems
                 this.managed.add(name);
                 Automation.Utils.LocalStorage.setValue("BattleItems-Managed-" + name, true);
             }
+        }
+    }
+
+    // Keep a decision through the fight and brief gaps between opponents.
+    // Compare unboosted time so activating Time Flute cannot look like a restart.
+    static keepTimedFlutes(timer, enemy, needed)
+    {
+        if (!timer)
+        {
+            this.timedRun = null;
+            return;
+        }
+        const remaining = timer.timeLeft() / timer.timeBonus();
+        if (this.timedRun?.timer !== timer || remaining > this.timedRun.remaining)
+        {
+            this.timedRun = { timer, held: new Map() };
+        }
+        const run = this.timedRun;
+        run.remaining = remaining;
+        const now = App.game.statistics.secondsPlayed();
+        for (const name of ["Time_Flute", "Yellow_Flute", "Black_Flute"])
+        {
+            if (needed.has(name))
+            {
+                run.held.set(name, { enemy, lastNeeded: now });
+                continue;
+            }
+            const previous = run.held.get(name);
+            if (!previous) continue;
+            if (enemy && previous.enemy === enemy) previous.lastNeeded = now;
+            if (this.managed.has(name) && player.effectList[name]()
+                && (name === "Time_Flute" || now - previous.lastNeeded < 2))
+            {
+                needed.add(name);
+            }
+            else run.held.delete(name);
         }
     }
 
@@ -222,9 +263,10 @@ class AutomationBattleItems
         return Math.min(partyTime, clickTime);
     }
 
-    static planDamage(enemy, frontier, needed, use)
+    static planDamage(enemy, frontier, needed, use, timer)
     {
-        if (!["xClick", "xAttack", "Black_Flute", "Yellow_Flute"].some(name => this.enabled.has(name))) return;
+        const timed = timer && this.enabled.has("Time_Flute");
+        if (!timed && !["xClick", "xAttack", "Black_Flute", "Yellow_Flute"].some(name => this.enabled.has(name))) return;
 
         const party = App.game.party;
         const hp = enemy.health();
@@ -264,6 +306,7 @@ class AutomationBattleItems
         const clicks = options(click, "xClick", "Black_Flute", Math.floor);
         const attacks = options(attack, "xAttack", "Yellow_Flute", Math.round);
         let best = null;
+        let withoutFlutes = null;
         for (const c of clicks)
         {
             for (const a of attacks)
@@ -271,6 +314,11 @@ class AutomationBattleItems
                 const time = this.defeatTime(hp, c.damage, a.damage, interval, nextAttack);
                 const items = [c.item, a.item].filter(Boolean);
                 const flutes = [c.flute, a.flute].filter(Boolean);
+                if (!flutes.length && (!withoutFlutes || time < withoutFlutes.time
+                    || (time === withoutFlutes.time && items.length < withoutFlutes.items.length)))
+                {
+                    withoutFlutes = { time, items, flutes };
+                }
                 // Prefer battle items over flutes, then the fewest consumables.
                 if (!best || time < best.time || (time === best.time && (flutes.length < best.flutes.length
                     || (flutes.length === best.flutes.length && items.length < best.items.length))))
@@ -279,7 +327,32 @@ class AutomationBattleItems
                 }
             }
         }
+        let extendAfterDamage = false;
+        if (timed)
+        {
+            const remaining = timer.timeLeft() / timer.timeBonus();
+            const extended = remaining * ItemList.Time_Flute.getMultiplier();
+            const preferTime = Automation.Utils.LocalStorage.getValue(this.timePriorityKey) === "true";
+            const active = this.flutes.filter(name => player.effectList[name]()
+                && !(this.managed.has(name) && (name === "Yellow_Flute" || name === "Black_Flute")));
+            const canUseTime = player.effectList.Time_Flute()
+                || (player.itemList.Time_Flute() > 0 && this.canAddFlute("Time_Flute", active));
+            if (preferTime && best.flutes.length && canUseTime && withoutFlutes.time < extended)
+            {
+                // Replacing damage flutes must also release their hold from the previous opponent.
+                this.timedRun?.held.delete("Yellow_Flute");
+                this.timedRun?.held.delete("Black_Flute");
+                best = withoutFlutes;
+                needed.add("Time_Flute");
+            }
+            else if (best.time >= remaining && canUseTime)
+            {
+                if (preferTime) needed.add("Time_Flute");
+                else extendAfterDamage = true;
+            }
+        }
         for (const item of best.items) use(item);
         for (const flute of best.flutes) needed.add(flute);
+        if (extendAfterDamage) needed.add("Time_Flute");
     }
 }
