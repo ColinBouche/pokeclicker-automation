@@ -6,7 +6,8 @@ class AutomationBattleItems
     static featureKey = "BattleItems-Enabled";
     static timePriorityKey = "BattleItems-PrioritizeTimeFlute";
     static timedRun = null;
-    static pendingCatch = null;
+    static dungeonProgress = null;
+    static enemySubscription = null;
     static enabled = new Set();
     static managed = new Set();
     static watcher = null;
@@ -83,7 +84,16 @@ class AutomationBattleItems
     {
         const storage = Automation.Utils.LocalStorage;
         this.enabled = new Set(storage.getValue(this.featureKey) === "true" ? this.selectedNames() : []);
-        this.timedRun = null;
+        if (!this.enabled.size) this.timedRun = null;
+        this.enemySubscription?.dispose();
+        this.enemySubscription = null;
+        if (this.enabled.has("Time_Flute"))
+        {
+            // Capture replacements synchronously, even when several defeats
+            // are coalesced into a single deferred automation update.
+            this.enemySubscription = Battle.enemyPokemon.subscribe(enemy => this.trackDungeonDamage(enemy));
+        }
+        else this.dungeonProgress = null;
         this.watcher?.dispose();
         this.watcher = null;
         for (const name of this.flutes)
@@ -146,6 +156,51 @@ class AutomationBattleItems
         }
     }
 
+    static trackDungeonDamage(enemy)
+    {
+        if (App.game.gameState !== GameConstants.GameState.dungeon)
+        {
+            this.dungeonProgress = null;
+            return;
+        }
+        const map = DungeonRunner.map;
+        const floor = map?.playerPosition().floor ?? 0;
+        const remaining = DungeonRunner.timeLeft() / DungeonRunner.timeBonus();
+        const elapsed = GameConstants.DUNGEON_TIME + floor * GameConstants.DUNGEON_LADDER_BONUS - remaining;
+        if (!this.dungeonProgress || this.dungeonProgress.map !== map || elapsed < this.dungeonProgress.elapsed - 1)
+        {
+            // If enabled partway through a dungeon, we don't know the HP of
+            // earlier random opponents. Measure from the first observed sample.
+            const partial = DungeonRunner.encountersWon?.() > 0;
+            this.dungeonProgress = { map, completed: 0, start: partial ? elapsed : 0,
+                initialDamage: partial && enemy ? enemy.maxHealth() - enemy.health() : 0 };
+        }
+        const progress = this.dungeonProgress;
+        progress.elapsed = elapsed;
+        if (progress.enemy && progress.enemy !== enemy && !progress.enemy.isAlive())
+            progress.completed += progress.enemy.maxHealth();
+        progress.enemy = enemy;
+    }
+
+    static timeAtPace(timer, enemy, run, remaining)
+    {
+        const hp = enemy?.health() ?? 0;
+        let damage = enemy ? enemy.maxHealth() - hp : 0;
+        let elapsed;
+        if (timer === DungeonRunner)
+        {
+            const progress = this.dungeonProgress;
+            damage += progress.completed - progress.initialDamage;
+            elapsed = progress.elapsed - progress.start;
+        }
+        else
+        {
+            damage += run.defeatedHP;
+            elapsed = GameConstants.GYM_TIME - remaining;
+        }
+        return run.timeAtPace(hp, damage, elapsed);
+    }
+
     static update()
     {
         const game = App.game;
@@ -171,15 +226,7 @@ class AutomationBattleItems
             return false;
         };
 
-        if (dungeon && catching && DungeonRunner.map)
-        {
-            if (this.pendingCatch?.enemy !== enemy)
-            {
-                const delay = game.pokeballs.calculateCatchTime(DungeonBattle.pokeball());
-                this.pendingCatch = { enemy, end: Date.now() + delay };
-            }
-        }
-        else this.pendingCatch = null;
+        if (want("Time_Flute")) this.trackDungeonDamage(fighting ? enemy : null);
 
         if (catching) use("Token_collector");
         if (dungeon || (route && enemy && pokemonMap[enemy.name]?.heldItem)) use("Dowsing_machine");
@@ -197,10 +244,6 @@ class AutomationBattleItems
             // Exploration and pending catches also consume the countdown.
             this.planDamage(null, false, needed, use, timer);
         }
-
-        if (fighting && want("Time_Flute") && enemy.exp > 0 && game.party.hasShadowPokemon()
-            && game.purifyChamber.currentFlow() < game.purifyChamber.flowNeeded() && PurifyChamber.requirements.isCompleted())
-            needed.add("Time_Flute");
 
         this.keepTimedFlutes(timer, fighting ? enemy : null, needed);
         if (route || dungeon) needed.add("White_Flute");
@@ -232,10 +275,12 @@ class AutomationBattleItems
             this.timedRun = null;
             return;
         }
+        const map = timer === DungeonRunner ? DungeonRunner.map : null;
         const remaining = timer.timeLeft() / timer.timeBonus();
-        if (this.timedRun?.timer !== timer || remaining > this.timedRun.remaining)
+        const restarted = map ? this.timedRun?.map !== map : remaining > (this.timedRun?.remaining ?? Infinity) + 1;
+        if (this.timedRun?.timer !== timer || restarted)
         {
-            this.timedRun = { timer, held: new Map() };
+            this.timedRun = { timer, map, held: new Map() };
         }
         const run = this.timedRun;
         run.remaining = remaining;
@@ -320,7 +365,7 @@ class AutomationBattleItems
             }
             return choices.map(choice => ({ ...choice, damage: round(choice.damage) }));
         };
-        const run = timer && (timer === GymRunner || timer === DungeonRunner) ? new AutomationRunEstimate(timer, enemy) : null;
+        const run = timer === GymRunner || timer === DungeonRunner ? new AutomationRunEstimate(timer, enemy) : null;
         const clicks = options(click, "xClick", "Black_Flute", Math.floor);
         const attacks = options(attack, "xAttack", "Yellow_Flute", Math.round);
         let best = null;
@@ -330,7 +375,7 @@ class AutomationBattleItems
             for (const a of attacks)
             {
                 let time = enemy ? this.defeatTime(hp, c.damage, a.damage, interval, nextAttack)
-                                 : Math.max(0, (this.pendingCatch?.end ?? 0) - Date.now());
+                                 : 0;
                 if (run)
                 {
                     // Future enemies can have different types. Apply the same
@@ -366,7 +411,9 @@ class AutomationBattleItems
                 && !(this.managed.has(name) && (name === "Yellow_Flute" || name === "Black_Flute")));
             const canUseTime = player.effectList.Time_Flute()
                 || (player.itemList.Time_Flute() > 0 && this.canAddFlute("Time_Flute", active));
-            if (preferTime && best.flutes.length && canUseTime && withoutFlutes.time < extended)
+            const projected = run ? this.timeAtPace(timer, enemy, run, remaining) : best.time;
+            const behind = projected !== null && projected >= remaining && remaining > 0;
+            if (behind && preferTime && best.flutes.length && canUseTime && projected < extended)
             {
                 // Replacing damage flutes must also release their hold from the previous opponent.
                 this.timedRun?.held.delete("Yellow_Flute");
@@ -374,7 +421,7 @@ class AutomationBattleItems
                 best = withoutFlutes;
                 needed.add("Time_Flute");
             }
-            else if (best.time >= remaining && canUseTime)
+            else if (behind && canUseTime)
             {
                 if (preferTime) needed.add("Time_Flute");
                 else extendAfterDamage = true;

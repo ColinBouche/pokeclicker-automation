@@ -11,7 +11,7 @@ const PokemonType = { Grass: 1, Dark: 2, Fire: 3 };
 const GameConstants = {
     GameState: { fighting: 1, gym: 2, dungeon: 3, temporaryBattle: 4, battleFrontier: 5 },
     DungeonTileType: { enemy: 1, chest: 2, boss: 3, ladder: 4, entrance: 5, empty: 6 },
-    DUNGEON_TICK: 100, DUNGEON_LADDER_BONUS: 10000,
+    GYM_TIME: 20000, DUNGEON_TIME: 20000, DUNGEON_TICK: 100, DUNGEON_LADDER_BONUS: 10000,
     Pokeball: { None: -1 }, ShadowStatus: { Shadow: 1 },
     BATTLE_TICK: 1000, Currency: { money: 0 }, Pokerus: { Contagious: 2 }
 };
@@ -61,7 +61,7 @@ const game = {
     purifyChamber: { currentFlow: () => 0, flowNeeded: () => 1 }
 };
 const App = { game };
-const enemy = { health: observable(140), isAlive: () => enemy.health() > 0, reward: { amount: 5, currency: 0 }, exp: 1, ep: 1 };
+const enemy = { maxHealth: observable(140), health: observable(140), isAlive: () => enemy.health() > 0, reward: { amount: 5, currency: 0 }, exp: 1, ep: 1 };
 const used = () => ItemHandler.useItem.mock.calls.map(([name]) => name);
 
 beforeEach(() =>
@@ -73,6 +73,7 @@ beforeEach(() =>
     Automation.Click.isFeatureActive(false);
     FluteEffectRunner.getLowestGem.mockImplementation(() => 100);
     auto.timedRun = null;
+    auto.dungeonProgress = null;
     auto.managed.clear();
     auto.enabled.clear();
     game.statistics.secondsPlayed(0);
@@ -89,6 +90,7 @@ beforeEach(() =>
     Battle.enemyPokemon(enemy);
     Battle.catching(false);
     enemy.health(140);
+    enemy.maxHealth(140);
     for (const name of [...auto.items, ...auto.flutes])
     {
         player.itemList[name] = observable(2);
@@ -96,7 +98,7 @@ beforeEach(() =>
         ItemList[name] = { gemTypes: [], multiplyBy: 1.5, getMultiplier: () => 1.1 };
     }
 });
-afterEach(() => { auto.watcher?.dispose(); jest.useRealTimers(); });
+afterEach(() => { auto.watcher?.dispose(); auto.enemySubscription?.dispose(); jest.useRealTimers(); });
 
 test("battle items take priority and a one-hit kill needs no attack flute", () =>
 {
@@ -179,7 +181,7 @@ test("fast clicks finish before a party attack, slow clicks can use X Attack", (
     expect(used()).toEqual(["xAttack"]);
 });
 
-test("Time Flute follows estimated defeat time instead of a fixed ten-second threshold", () =>
+test("Time Flute waits for observed damage, then stays on until the run resets", () =>
 {
     auto.enabled = new Set(["Time_Flute", "Dowsing_machine"]);
     game.gameState = GameConstants.GameState.dungeon;
@@ -187,6 +189,7 @@ test("Time Flute follows estimated defeat time instead of a fixed ten-second thr
     DungeonRunner.timeLeft(9800);
     auto.update();
     expect(used()).toEqual(["Dowsing_machine"]);
+    enemy.health(20);
     DungeonRunner.timeLeft(1900);
     auto.update();
     DungeonRunner.timeBonus(1.1);
@@ -225,6 +228,8 @@ test.each([
     settings.set(auto.timePriorityKey, "true");
     // Both flutes together reach 330 damage by the first party tick.
     enemy.health(325);
+    enemy.maxHealth(635);
+    DungeonRunner.timeLeft(10000);
     auto.enabled = new Set(["Black_Flute", "Yellow_Flute", "Time_Flute", "Lucky_incense"]);
     FluteEffectRunner.getLowestGem.mockImplementation(name => name === "Time_Flute" ? gems : 100);
     auto.update();
@@ -376,13 +381,14 @@ test.each(["gym", "dungeon"])("%s damage flutes stay stable through health chang
     expect(player.effectList.Yellow_Flute()).toBe(0);
 });
 
-test("Time priority falls back to damage when the extended timer is too short", () =>
+test("Time priority does not activate Time Flute before the first hit", () =>
 {
     settings.set(auto.timePriorityKey, "true");
     auto.enabled = new Set(["Time_Flute", "Yellow_Flute"]);
     game.gameState = GameConstants.GameState.gym;
     GymRunner.running(true);
     GymRunner.timeLeft(1500);
+    enemy.maxHealth(105);
     enemy.health(105);
     auto.update();
     expect(used()).toEqual(["Yellow_Flute"]);
@@ -409,24 +415,25 @@ test.each([
     game.gameState = GameConstants.GameState.gym;
     GymRunner.running(true);
     GymRunner.timeLeft(950);
+    enemy.maxHealth(140);
     enemy.health(105);
     auto.update();
     expect(used()).toEqual(expected);
 });
 
-test("Time priority replaces managed damage flutes across consecutive dungeon fights", () =>
+test("Time priority replaces damage flutes only once the measured pace falls behind", () =>
 {
     settings.set(auto.timePriorityKey, "true");
     auto.enabled = new Set(["Time_Flute", "Yellow_Flute"]);
     game.gameState = GameConstants.GameState.dungeon;
     DungeonRunner.fighting(true);
-    DungeonRunner.timeLeft(1500);
+    DungeonRunner.timeLeft(10000);
+    enemy.maxHealth(211);
     enemy.health(105);
     auto.update();
     expect(used()).toEqual(["Yellow_Flute"]);
-    DungeonRunner.timeLeft(1400);
+    DungeonRunner.timeLeft(9800);
     DungeonBattle.counter = 600;
-    Battle.enemyPokemon({ ...enemy });
     auto.update();
     expect(used()).toEqual(["Yellow_Flute", "Time_Flute"]);
     expect(player.effectList.Yellow_Flute()).toBe(0);
@@ -478,13 +485,13 @@ describe("remaining run estimates", () =>
         GymBattle.gym.getPokemonList = () => [];
     });
 
-    test.each([[2600, "Yellow_Flute"], [2900, "Time_Flute"]])("gym plans past the current one-hit opponent at %i ms", (time, flute) =>
+    test.each([[11000, "Yellow_Flute"], [9800, "Time_Flute"]])("gym plans past the current one-hit opponent at %i ms", (time, flute) =>
     {
         game.gameState = GameConstants.GameState.gym;
         GymRunner.running(true);
         GymRunner.timeLeft(time);
         GymBattle.index(1);
-        GymBattle.gym.getPokemonList = () => [member("Done", 99999), member("Now", 900), member("Last", 105)];
+        GymBattle.gym.getPokemonList = () => [member("Done", 65), member("Now", 140), member("Last", 105)];
         auto.update();
         expect(used()).toEqual([flute]);
     });
@@ -501,16 +508,17 @@ describe("remaining run estimates", () =>
         expect(floor[0].every(t => !t.isVisible && !t.isVisited)).toBe(true);
     });
 
-    test("catch delays change the chosen flute and the boss ball is separate", () =>
+    test("predicted catches do not activate Time Flute when actual damage is on pace", () =>
     {
-        DungeonRunner.timeLeft(4000);
+        DungeonRunner.timeLeft(16000);
         auto.update();
-        expect(used()).toEqual(["Time_Flute"]);
+        expect(used()).toEqual(["Yellow_Flute"]);
         game.pokeballs.calculatePokeballToUse.mockReturnValue(0);
         settings.set(AutomationDungeon.Settings.BossCatchPokeballToUse, "1");
-        expect(estimate()).toBe(6300);
+        // Active Yellow Flute reduces the estimated boss fight by one tick.
+        expect(estimate()).toBe(5300);
         auto.update();
-        expect(used()).toEqual(["Time_Flute", "Yellow_Flute"]);
+        expect(used()).toEqual(["Yellow_Flute"]);
     });
 
     test("selected chests require a move and scale boss HP, even without extra fights", () =>
@@ -534,18 +542,70 @@ describe("remaining run estimates", () =>
         expect(game.pokeballs.calculatePokeballToUse).toHaveBeenCalledTimes(1);
     });
 
-    test("a pending catch uses the remaining animation time while waiting to move", () =>
+    test("a catch affects pace only as the dungeon clock actually counts down", () =>
     {
+        DungeonRunner.timeLeft(15000);
+        auto.update();
         DungeonRunner.fighting(false);
-        DungeonBattle.pokeball = () => 1;
         Battle.catching(true);
         enemy.health(0);
-        DungeonRunner.timeLeft(2900);
+        DungeonRunner.timeLeft(12000);
         auto.update();
-        expect(used()).toEqual(["Time_Flute"]);
-        expect(auto.pendingCatch.end - Date.now()).toBe(1000);
-        jest.advanceTimersByTime(600);
-        expect(auto.pendingCatch.end - Date.now()).toBe(400);
+        expect(used()).not.toContain("Time_Flute");
+        DungeonRunner.timeLeft(11500);
+        auto.update();
+        expect(used()).toContain("Time_Flute");
+        expect(auto.dungeonProgress.completed).toBe(140);
+    });
+
+    test("opponents defeated before the deferred update are counted once, including overkill", () =>
+    {
+        settings.set(auto.featureKey, "true");
+        settings.set("BattleItems-Time_Flute", "true");
+        auto.configure();
+        jest.runAllTimers();
+        enemy.health(0);
+        const second = { ...enemy, health: observable(100), maxHealth: observable(100), isAlive: () => second.health() > 0 };
+        Battle.enemyPokemon(second);
+        second.health(0);
+        Battle.enemyPokemon(null);
+        DungeonRunner.fighting(false);
+        jest.runAllTimers();
+        expect(auto.dungeonProgress.completed).toBe(240);
+        auto.update();
+        expect(auto.dungeonProgress.completed).toBe(240);
+        settings.set(auto.featureKey, "false");
+        auto.configure();
+        expect(Battle.enemyPokemon.listenerCount()).toBe(0);
+    });
+
+    test("enabling mid-run starts a new sample and changing floors preserves it", () =>
+    {
+        DungeonRunner.encountersWon = () => 3;
+        DungeonRunner.timeLeft(3000);
+        auto.update();
+        expect(used()).not.toContain("Time_Flute");
+        enemy.health(0);
+        DungeonRunner.fighting(false);
+        DungeonRunner.map.playerPosition = () => ({ floor: 1 });
+        DungeonRunner.timeLeft(12000);
+        auto.update();
+        const sample = auto.dungeonProgress;
+        expect(sample.completed - sample.initialDamage).toBe(50);
+        expect(sample.elapsed - sample.start).toBe(1000);
+        DungeonRunner.map = { ...DungeonRunner.map };
+        auto.update();
+        expect(auto.dungeonProgress.completed).toBe(0);
+        delete DungeonRunner.encountersWon;
+    });
+
+    test("an estimated slow catch cannot trigger Time Flute in advance", () =>
+    {
+        DungeonRunner.timeLeft(17000);
+        game.pokeballs.calculatePokeballToUse.mockReturnValue(0);
+        game.pokeballs.calculateCatchTime = () => 10000;
+        auto.update();
+        expect(used()).not.toContain("Time_Flute");
     });
 
     test("without Flash, avoiding fights still includes an enemy before the exit", () =>
