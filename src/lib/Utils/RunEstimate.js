@@ -2,6 +2,7 @@
 // move the player, equip a ball or roll loot while evaluating alternatives.
 class AutomationRunEstimate
 {
+    defeatedHP = 0;
     floors = [];
     attacks = new Map();
 
@@ -10,7 +11,10 @@ class AutomationRunEstimate
         this.addFloor();
         if (timer === GymRunner && GymBattle.gym)
         {
-            for (const member of GymBattle.gym.getPokemonList().slice(GymBattle.index() + 1))
+            const team = GymBattle.gym.getPokemonList();
+            const index = GymBattle.index();
+            this.defeatedHP = team.slice(0, index).reduce((hp, member) => hp + member.maxHealth, 0);
+            for (const member of team.slice(index + 1))
             {
                 this.addFight(member.getBaseData(), member.maxHealth);
             }
@@ -53,6 +57,22 @@ class AutomationRunEstimate
             }
             required = Math.max(required, elapsed);
             if (floor !== this.floor) elapsed -= GameConstants.DUNGEON_LADDER_BONUS;
+        }
+        return required;
+    }
+
+    // Actual damage per countdown millisecond already includes movement and
+    // catch delays. Only remaining HP belongs in this projection.
+    timeAtPace(currentHP, damage, elapsed)
+    {
+        if (damage <= 0 || elapsed <= 0) return null;
+        let hp = currentHP;
+        let required = 0;
+        for (const [index, floor] of this.floors.entries())
+        {
+            for (const fight of floor.fights) hp += fight.hp * fight.count;
+            const extra = index ? index * GameConstants.DUNGEON_LADDER_BONUS : 0;
+            required = Math.max(required, hp * elapsed / damage - extra);
         }
         return required;
     }
