@@ -1,0 +1,30 @@
+src/lib/Focus.js
+  s_66c0e6cf4b5993::t_47197ae6aabed3 302-307
+  s_66c0e6cf4b5993::t_5d75148cd34011 44-45
+tst/tests/BattleItems.test.in.js
+  s_66c0e6cf4b5993::t_3d0c37ad446b71 16-17,68,71-74,175,179-180,183,186-187,191-193,210,218,227,234,301,305,337,346-392
+  s_66c0e6cf4b5993::t_bda08fa427032a 49
+  s_66c0e6cf4b5993::t_47197ae6aabed3 393-426
+tst/tests/GemFarming.test.in.js
+  s_66c0e6cf4b5993::t_6423acc96fad5f 45
+src/lib/BattleItems.js
+  s_66c0e6cf4b5993::t_5d75148cd34011 7-8,58-66,85,160-161,181,184-186,188,209-234,236,238-244,266,268-269,309,317-321,331-335,338-341,345-349
+  s_66c0e6cf4b5993::t_6423acc96fad5f 235,237,336-337,342-344
+  s_66c0e6cf4b5993::t_47197ae6aabed3 330,350-353,356
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "271d26a4a7bfdc0dab6ef174e919e0eb5a483269",
+  "prompts": {},
+  "sessions": {
+    "s_66c0e6cf4b5993": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284fe-bc1a-7411-905c-7b264e2000c0",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
