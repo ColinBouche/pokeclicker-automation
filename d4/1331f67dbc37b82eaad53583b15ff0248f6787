@@ -1,0 +1,34 @@
+src/ComponentLoader.js
+  s_66c0e6cf4b5993::t_ee8fc5255d07b2 40
+src/lib/Instances/Dungeon.js
+  s_66c0e6cf4b5993::t_ee8fc5255d07b2 441-447,449-459,473,611,613,674,689-690,692,697-698,700-702,704-705,707,709,711,969,985-987
+  s_66c0e6cf4b5993::t_c3a60d276cba28 448,653-655,660,667-673
+  s_66c0e6cf4b5993::t_e9953872746053 675
+src/lib/Utils/RunEstimate.js
+  s_66c0e6cf4b5993::t_b698a5aec75f07 1-54,56-131,134,137-154,156-177,179-196,199,203-208
+  s_66c0e6cf4b5993::t_c3a60d276cba28 55,132-133,135-136,155,178,197-198,200-202
+src/lib/BattleItems.js
+  s_66c0e6cf4b5993::t_d3a5be560a8343 323,334-343
+  s_66c0e6cf4b5993::t_d013e04d4f2628 9,174-183,194-199,289,300,332-333,383-388
+tst/tests/BattleItems.test.in.js
+  s_66c0e6cf4b5993::t_d3a5be560a8343 2-3,13-15,18-20,30
+  s_66c0e6cf4b5993::t_7f05e59e3522fd 23,434-493,495-499,501-510,512-536,568-572,574-576
+  s_66c0e6cf4b5993::t_d013e04d4f2628 494,500,511,537-567,573
+  s_66c0e6cf4b5993::t_0b57989c1d49f1 577
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d41331f67dbc37b82eaad53583b15ff0248f6787",
+  "prompts": {},
+  "sessions": {
+    "s_66c0e6cf4b5993": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a284fe-bc1a-7411-905c-7b264e2000c0",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
