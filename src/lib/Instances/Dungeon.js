@@ -438,6 +438,25 @@ class AutomationDungeon
         }
     }
 
+    // Shared by the live runner and the read-only run time estimate.
+    static explorationStrategy()
+    {
+        const storage = Automation.Utils.LocalStorage;
+        const modes = this.AutomationRequestedModes;
+        const forced = modes.length > 0;
+        const minRarity = modes.includes(this.InternalModes.ForceChestOpening) ? this.__internal__chestTypes.common
+            : Number(this.__internal__chestMinRarityDropdownList?.selectedValue ?? storage.getValue(this.Settings.SelectedChestMinRarity) ?? this.__internal__chestTypes.common);
+        const ball = parseInt(storage.getValue(this.Settings.BossCatchPokeballToUse));
+        return {
+            forceDungeonProcessing: forced,
+            avoidFights: storage.getValue(this.Settings.AvoidEncounters) === "true" && !modes.includes(this.InternalModes.ForcePokemonFight),
+            skipBoss: storage.getValue(this.Settings.SkipBoss) === "true" && !forced,
+            skipChests: minRarity === this.__internal__chestTypes.skipall,
+            collect: tile => this.__internal__chestTypes[tile.metadata.tier] >= minRarity,
+            bossBall: forced || !Number.isInteger(ball) ? GameConstants.Pokeball.None : ball
+        };
+    }
+
     /**
      * @brief The Dungeon Auto Fight loop
      *
@@ -451,14 +470,7 @@ class AutomationDungeon
      */
     static __internal__dungeonFightLoop()
     {
-        const forceDungeonProcessing = (this.AutomationRequestedModes.length != 0);
-
-        const avoidFights = (Automation.Utils.LocalStorage.getValue(this.Settings.AvoidEncounters) === "true")
-                         && !this.AutomationRequestedModes.includes(this.InternalModes.ForcePokemonFight);
-        const skipChests = (this.__internal__chestMinRarityDropdownList.selectedValue == this.__internal__chestTypes.skipall)
-                        && !this.AutomationRequestedModes.includes(this.InternalModes.ForceChestOpening);
-        const skipBoss = (Automation.Utils.LocalStorage.getValue(this.Settings.SkipBoss) === "true")
-                      && !forceDungeonProcessing;
+        const { forceDungeonProcessing, avoidFights, skipChests, skipBoss, bossBall } = this.explorationStrategy();
 
         // Just to be safe, it should never happen, since the button should have been disabled
         if (avoidFights && skipChests && skipBoss)
@@ -596,11 +608,9 @@ class AutomationDungeon
                         this.__internal__moveToCell(this.__internal__floorEndPosition);
 
                         // Equip the selected pokeball (if None is set, or the automation forced a mode, keep the user in-game setting)
-                        const ballToCatchBoss = parseInt(Automation.Utils.LocalStorage.getValue(this.Settings.BossCatchPokeballToUse));
-                        if ((ballToCatchBoss != GameConstants.Pokeball.None)
-                            && (this.AutomationRequestedModes == []))
+                        if (bossBall !== GameConstants.Pokeball.None)
                         {
-                            Automation.Utils.Pokeball.catchEverythingWith(ballToCatchBoss);
+                            Automation.Utils.Pokeball.catchEverythingWith(bossBall);
                         }
 
                         DungeonRunner.startBossFight();
@@ -640,46 +650,27 @@ class AutomationDungeon
      */
     static __internal__handleNormalPathing()
     {
-        const playerCurrentPosition = DungeonRunner.map.playerPosition();
-
-        const maxIndex = (DungeonRunner.map.board()[playerCurrentPosition.floor].length - 1);
-        const isEvenRow = ((maxIndex - playerCurrentPosition.y) % 2) == 0;
-        const isLastTileOfTheRow = (isEvenRow && (playerCurrentPosition.x == maxIndex))
-                                || (!isEvenRow && (playerCurrentPosition.x == 0));
-
-        if ((playerCurrentPosition.y == 0) && isLastTileOfTheRow)
+        const position = DungeonRunner.map.playerPosition();
+        const next = this.nextNormalCell(DungeonRunner.map.board()[position.floor], position);
+        if (!next)
         {
-            // Nothing else to do
-            // If we get here, the player moved manually, so we need to check the state again
             this.__internal__ensureTheBoardIsInAnAcceptableState();
             return;
         }
-
-        // Go full left at the beginning of the map
-        if ((playerCurrentPosition.y == maxIndex)
-            && (playerCurrentPosition.x != 0)
-            && !DungeonRunner.map.board()[playerCurrentPosition.floor][playerCurrentPosition.y][playerCurrentPosition.x - 1].isVisited)
-        {
-            DungeonRunner.map.moveLeft();
-        }
-        // Move up once a row has been fully visited
-        else if (isLastTileOfTheRow)
-        {
-            DungeonRunner.map.moveUp();
-        }
-        // Move right on even rows, left otherwise
-        else if (isEvenRow)
-        {
-            DungeonRunner.map.moveRight();
-        }
-        else
-        {
-            DungeonRunner.map.moveLeft();
-        }
+        this.__internal__moveToCell({ ...next, floor: position.floor });
 
         // Mark the current cell features
         const point = DungeonRunner.map.playerPosition();
         this.__internal__markCell({ ...point, tile: DungeonRunner.map.board()[point.floor][point.y][point.x] });
+    }
+
+    static nextNormalCell(board, { x, y })
+    {
+        const bottom = board.length - 1;
+        if (y === bottom && x > 0 && !board[y][x - 1].isVisited) return { x: x - 1, y };
+        const step = (bottom - y) % 2 === 0 ? 1 : -1;
+        if (board[y][x + step]) return { x: x + step, y };
+        return y > 0 ? { x, y: y - 1 } : null;
     }
 
     /**
@@ -695,58 +686,29 @@ class AutomationDungeon
         const allCells = currentBoard.flatMap((row, y) => row.map((tile, x) => ({ tile, x, y, floor })));
         const accessibleUnvisitedTiles = allCells.filter(
             ({ tile, x, y, floor }) => tile.isVisible && !tile.isVisited && DungeonRunner.map.hasAccessToTile({ x, y, floor }));
-        const nonEnemyCells = accessibleUnvisitedTiles.filter(({ tile }) => tile.type() !== GameConstants.DungeonTileType.enemy);
-        const enemyCells = accessibleUnvisitedTiles.filter(({ tile }) => tile.type() === GameConstants.DungeonTileType.enemy);
-        if (nonEnemyCells.length > 0)
+        const next = this.nextFlashCell(accessibleUnvisitedTiles, cell => DungeonRunner.map.nearbyTiles(cell));
+        if (next)
         {
-            const bestEmptyCell = this.__internal__getCellWithMostNonVisitedNeightbours(nonEnemyCells);
-            // Only bother to move if it will reveal anything
-            if (bestEmptyCell.nonVisitedNeighborsCount > 0)
-            {
-                this.__internal__moveToCell(bestEmptyCell);
-                this.__internal__markAdjacentTiles();
-                return;
-            }
-        }
-
-        if (enemyCells.length > 0)
-        {
-            const bestEnemyCell = this.__internal__getCellWithMostNonVisitedNeightbours(enemyCells);
-            this.__internal__moveToCell(bestEnemyCell);
+            this.__internal__moveToCell(next);
             this.__internal__markAdjacentTiles();
         }
     }
 
-    /**
-     * @brief Returns the cell with the most non-visited neighbours
-     *
-     * @param {Array} cellsToChooseFrom: The list of cells to analyze
-     */
-    static __internal__getCellWithMostNonVisitedNeightbours(cellsToChooseFrom)
+    // Prefer a safe tile that reveals new ground, then an enemy. Last tie wins.
+    static nextFlashCell(cells, neighbours)
     {
-        let cellWithMostNonVisitedNeighbors = { nonVisitedNeighborsCount: 0 };
-        for (const cell of cellsToChooseFrom)
+        let safe, enemy;
+        let safeCount = 1, enemyCount = 0;
+        for (const cell of cells)
         {
-            const nonVisitedNeighborsCount = this.__internal__getNonVisitedNeighboursCount(cell);
-            if (nonVisitedNeighborsCount >= cellWithMostNonVisitedNeighbors.nonVisitedNeighborsCount)
+            const count = neighbours(cell).filter(tile => !tile.isVisited).length;
+            if (cell.tile.type() === GameConstants.DungeonTileType.enemy)
             {
-                cellWithMostNonVisitedNeighbors = { ...cell, nonVisitedNeighborsCount: nonVisitedNeighborsCount };
+                if (count >= enemyCount) { enemy = cell; enemyCount = count; }
             }
+            else if (count >= safeCount) { safe = cell; safeCount = count; }
         }
-        return cellWithMostNonVisitedNeighbors;
-    }
-
-    /**
-     * @brief Counts how many non-visited neighbours a cell has
-     *
-     * @param point: The coordinate of the cell to analyze, in the shape {x, y, floor}
-     *
-     * @returns The amount of non-visited neighbours
-     */
-    static __internal__getNonVisitedNeighboursCount(point)
-    {
-        const neighbors = DungeonRunner.map.nearbyTiles(point);
-        return neighbors.filter((tile) => !tile.isVisited).length;
+        return safe ?? enemy;
     }
 
     /**
@@ -1004,17 +966,7 @@ class AutomationDungeon
      */
     static __internal__addChestPosition(cell)
     {
-        const forceChestOpening = this.AutomationRequestedModes.includes(this.InternalModes.ForceChestOpening);
-
-        if (!forceChestOpening)
-        {
-            // Don't add the chest if its rarity is lower than the user selected one
-            const currentChestRarity = this.__internal__chestTypes[cell.tile.metadata.tier];
-            if (currentChestRarity < this.__internal__chestMinRarityDropdownList.selectedValue)
-            {
-                return;
-            }
-        }
+        if (!this.explorationStrategy().collect(cell.tile)) return;
 
         // Don't add the chest if it was already added to the list
         if (!this.__internal__chestPositions.some((pos) => (pos.x == cell.x) && (pos.y == cell.y) && (pos.floor == cell.floor)))
@@ -1030,23 +982,9 @@ class AutomationDungeon
      */
     static __internal__getChestLeftToOpenCount()
     {
-        const forceChestOpening = this.AutomationRequestedModes.includes(this.InternalModes.ForceChestOpening);
-
-        let result = 0;
-        for (const tile of DungeonRunner.map.board().flat().flat())
-        {
-            if (tile.type() == GameConstants.DungeonTileType.chest)
-            {
-                const currentChestRarity = Automation.Dungeon.__internal__chestTypes[tile.metadata.tier];
-
-                if (forceChestOpening || (currentChestRarity >= this.__internal__chestMinRarityDropdownList.selectedValue))
-                {
-                    result++;
-                }
-            }
-        }
-
-        return result;
+        const { collect } = this.explorationStrategy();
+        return DungeonRunner.map.board().flat(2).filter(tile =>
+            tile.type() === GameConstants.DungeonTileType.chest && collect(tile)).length;
     }
 
     /**

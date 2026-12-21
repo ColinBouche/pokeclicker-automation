@@ -37,6 +37,7 @@ class AutomationComponentLoader
         this.__addScript("src/lib/Utils/OakItem.js");
         this.__addScript("src/lib/Utils/Pokeball.js");
         this.__addScript("src/lib/Utils/Route.js");
+        this.__addScript("src/lib/Utils/RunEstimate.js");
 
         this.__loadingOrder += 1;
         this.__addScript("src/lib/Instances/BattleCafe.js");

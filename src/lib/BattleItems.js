@@ -6,6 +6,7 @@ class AutomationBattleItems
     static featureKey = "BattleItems-Enabled";
     static timePriorityKey = "BattleItems-PrioritizeTimeFlute";
     static timedRun = null;
+    static pendingCatch = null;
     static enabled = new Set();
     static managed = new Set();
     static watcher = null;
@@ -170,6 +171,16 @@ class AutomationBattleItems
             return false;
         };
 
+        if (dungeon && catching && DungeonRunner.map)
+        {
+            if (this.pendingCatch?.enemy !== enemy)
+            {
+                const delay = game.pokeballs.calculateCatchTime(DungeonBattle.pokeball());
+                this.pendingCatch = { enemy, end: Date.now() + delay };
+            }
+        }
+        else this.pendingCatch = null;
+
         if (catching) use("Token_collector");
         if (dungeon || (route && enemy && pokemonMap[enemy.name]?.heldItem)) use("Dowsing_machine");
         if (fighting)
@@ -179,6 +190,12 @@ class AutomationBattleItems
             if ((enemy.reward.currency === GameConstants.Currency.money && enemy.reward.amount > 0)
                 || (gym && GymBattle.gym.moneyReward > 0)) use("Lucky_incense");
             this.planDamage(enemy, frontier, needed, use, timer);
+        }
+        else if (dungeon && want("Time_Flute") && DungeonRunner.map && !DungeonRunner.defeatedBoss()
+            && !player.effectList.Time_Flute())
+        {
+            // Exploration and pending catches also consume the countdown.
+            this.planDamage(null, false, needed, use, timer);
         }
 
         if (fighting && want("Time_Flute") && enemy.exp > 0 && game.party.hasShadowPokemon()
@@ -269,7 +286,7 @@ class AutomationBattleItems
         if (!timed && !["xClick", "xAttack", "Black_Flute", "Yellow_Flute"].some(name => this.enabled.has(name))) return;
 
         const party = App.game.party;
-        const hp = enemy.health();
+        const hp = enemy?.health();
         const clicking = !frontier && Automation.Click.isFeatureActive();
         const interval = Math.max(50, Number(Automation.Utils.LocalStorage.getValue(Automation.Click.Settings.ClickInterval)) || 50);
         const state = App.game.gameState;
@@ -280,7 +297,7 @@ class AutomationBattleItems
         const click = clicking ? party.calculateClickAttack() : 0;
         const attack = frontier
             ? party.calculatePokemonAttack(enemy.type1, enemy.type2, true, GameConstants.Region.none, false, false, WeatherType.Clear)
-            : party.calculatePokemonAttack(enemy.type1, enemy.type2);
+            : party.calculatePokemonAttack(enemy?.type1, enemy?.type2);
 
         // Compare complete combinations before spending either item. A managed
         // flute can be removed, while manual effects stay in the base damage.
@@ -303,6 +320,7 @@ class AutomationBattleItems
             }
             return choices.map(choice => ({ ...choice, damage: round(choice.damage) }));
         };
+        const run = timer && (timer === GymRunner || timer === DungeonRunner) ? new AutomationRunEstimate(timer, enemy) : null;
         const clicks = options(click, "xClick", "Black_Flute", Math.floor);
         const attacks = options(attack, "xAttack", "Yellow_Flute", Math.round);
         let best = null;
@@ -311,7 +329,18 @@ class AutomationBattleItems
         {
             for (const a of attacks)
             {
-                const time = this.defeatTime(hp, c.damage, a.damage, interval, nextAttack);
+                let time = enemy ? this.defeatTime(hp, c.damage, a.damage, interval, nextAttack)
+                                 : Math.max(0, (this.pendingCatch?.end ?? 0) - Date.now());
+                if (run)
+                {
+                    // Future enemies can have different types. Apply the same
+                    // proposed boosts to each matchup, without stacking live ones.
+                    let multiplier = a.item ? ItemList[a.item].multiplyBy : 1;
+                    if (a.flute) multiplier *= ItemList[a.flute].getMultiplier();
+                    if (this.managed.has("Yellow_Flute") && player.effectList.Yellow_Flute())
+                        multiplier /= ItemList.Yellow_Flute.getMultiplier();
+                    time = run.requiredTime(time, c.damage, multiplier, interval);
+                }
                 const items = [c.item, a.item].filter(Boolean);
                 const flutes = [c.flute, a.flute].filter(Boolean);
                 if (!flutes.length && (!withoutFlutes || time < withoutFlutes.time
@@ -351,8 +380,12 @@ class AutomationBattleItems
                 else extendAfterDamage = true;
             }
         }
-        for (const item of best.items) use(item);
-        for (const flute of best.flutes) needed.add(flute);
+        // Wait for an actual opponent before spending damage boosts.
+        if (enemy)
+        {
+            for (const item of best.items) use(item);
+            for (const flute of best.flutes) needed.add(flute);
+        }
         if (extendAfterDamage) needed.add("Time_Flute");
     }
 }
