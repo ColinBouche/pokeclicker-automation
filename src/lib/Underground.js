@@ -6,6 +6,21 @@
  */
 class AutomationUnderground
 {
+    static canUseOakItem(id)
+    {
+        const underground = App.game.underground;
+        if (!underground.canAccess() || !underground.mine || underground.mine.completed || underground.mine.timeUntilDiscovery > 0) return false;
+        if (this.__internal__innerMiningLoop === null && !document.querySelector("#mineModal.show")) return false;
+
+        const canUse = type => underground.tools.getTool(type).canUseTool();
+        if (id === OakItemType.Explosive_Charge) return canUse(UndergroundToolType.Bomb);
+        if (id === OakItemType.Cell_Battery && underground.battery.charges >= underground.battery.maxCharges)
+        {
+            return underground.battery.canDischarge();
+        }
+        return [UndergroundToolType.Hammer, UndergroundToolType.Chisel, UndergroundToolType.Bomb].some(canUse);
+    }
+
     static Settings = {
                           FeatureEnabled: "Mining-Enabled",
                           SafeBombs: "Mining-SafeBombs"
@@ -191,8 +206,10 @@ class AutomationUnderground
                     }
                     clearInterval(this.__internal__innerMiningLoop);
                     this.__internal__innerMiningLoop = null;
+                    Automation.Utils.OakItem.update();
                 }
             }.bind(this), 300); // Runs every 0.3s
+        Automation.Utils.OakItem.update();
     }
 
     /**

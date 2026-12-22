@@ -2,14 +2,23 @@ import "tst/imports/Pokeclicker.import.js";
 import "tst/stubs/localStorage.stub.js";
 import "tst/imports/AutomationUtils.import.js";
 
+import "src/lib/Underground.js";
+
+const document = { querySelector: () => null };
+const UndergroundToolType = { Hammer: 0, Chisel: 1, Bomb: 2 };
 const quests = [];
-const Automation = { Utils: AutomationUtils, Focus: { Quests: { oakQuests: () => quests } } };
+const Automation = { Underground: AutomationUnderground, Utils: AutomationUtils, Focus: { Quests: { oakQuests: () => quests } } };
 const EncounterType = { trainer: 1, dungeon: 2 };
 const GymRunner = { running: () => true };
 const DungeonRunner = { fighting: () => true };
 const TemporaryBattleRunner = { running: () => true };
 const BattleFrontierRunner = { started: () => true };
-const Battle = { enemyPokemon: () => ({ maxHealth: () => 180, isAlive: () => true }) };
+const Battle = {};
+const enemy = {
+    maxHealth: () => 180, isAlive: () => true, catchRate: 50, exp: 10,
+    reward: { currency: GameConstants.Currency.money, amount: 10 }
+};
+const growing = { isEmpty: () => false, stage: () => PlotStage.Sprout, mulchTimeLeft: 30 };
 const manager = Automation.Utils.OakItem;
 const storage = Automation.Utils.LocalStorage;
 const oak = App.game.oakItems;
@@ -18,7 +27,17 @@ const active = () => oak.itemList.filter(item => item.isActive).map(item => item
 beforeEach(() =>
 {
     quests.length = 0;
-    Battle.enemyPokemon = () => ({ maxHealth: () => 180, isAlive: () => true });
+    Battle.enemyPokemon = () => enemy;
+    App.game.breeding.eggList = [() => ({ isNone: () => false, canHatch: () => false })];
+    App.game.party.caughtPokemon = [{ level: 1 }];
+    App.game.badgeCase = { maxLevel: () => 100 };
+    App.game.farming.plotList = [];
+    App.game.underground = {
+        canAccess: () => true, mine: { timeUntilDiscovery: 0 },
+        tools: { getTool: () => ({ canUseTool: () => true }) },
+        battery: { charges: 0, maxCharges: 10 }
+    };
+    AutomationUnderground.__internal__innerMiningLoop = null;
     manager.mutation = null;
     storage.setValue(manager.featureKey, true);
     storage.setValue(manager.orderKey, "Combat,Hatchery");
@@ -49,6 +68,7 @@ test("Combat keeps the helmet if its bonus makes a one-click defeat possible", (
 
 test("Quest priorities temporarily override farming and skip locked items", () =>
 {
+    App.game.farming.plotList = [growing];
     storage.setValue(manager.orderKey, "Farming,Mining");
     oak.itemList[OakItemType.Sprayduck].__isUnlocked = false;
     quests.push(new class HatchEggsQuest {}());
@@ -124,11 +144,11 @@ test.each(["gym", "battleFrontier", "dungeon", "temporaryBattle"])("Skip Shiny C
     manager.update();
     expect(active()).toEqual([OakItemType.Shiny_Charm]);
     App.game.gameState = GameConstants.GameState[state];
-    Battle.enemyPokemon = () => ({ isAlive: () => true, encounterType: EncounterType.trainer });
+    Battle.enemyPokemon = () => ({ ...enemy, encounterType: EncounterType.trainer });
     manager.update();
-    expect(active()).toEqual([OakItemType.Magma_Stone]);
+    expect(active()).toEqual([state === "temporaryBattle" ? OakItemType.Exp_Share : OakItemType.Magma_Stone]);
     App.game.gameState = GameConstants.GameState.dungeon;
-    Battle.enemyPokemon = () => ({ isAlive: () => true, encounterType: EncounterType.dungeon });
+    Battle.enemyPokemon = () => ({ ...enemy, encounterType: EncounterType.dungeon });
     manager.update();
     expect(active()).toEqual([OakItemType.Shiny_Charm]);
 });
@@ -174,9 +194,10 @@ test("Idle slots go to other activities and combat priorities return on the next
     const before = active();
     expect(before).toEqual([OakItemType.Magic_Ball, OakItemType.Amulet_Coin, OakItemType.Rocky_Helmet,
         OakItemType.Exp_Share, OakItemType.Magma_Stone]);
+    App.game.farming.plotList = [growing];
     App.game.gameState = GameConstants.GameState.town;
     manager.update();
-    expect(active()).toEqual([OakItemType.Sprayduck, OakItemType.Shiny_Charm, OakItemType.Magma_Stone,
+    expect(active()).toEqual([OakItemType.Sprayduck,
         OakItemType.Squirtbottle, OakItemType.Sprinklotad]);
     App.game.gameState = GameConstants.GameState.fighting;
     manager.update();
@@ -185,16 +206,68 @@ test("Idle slots go to other activities and combat priorities return on the next
 
 test("Defeated opponents and dungeon exploration do not count as active battles", () =>
 {
+    AutomationUnderground.__internal__innerMiningLoop = 1;
     storage.setValue(manager.orderKey, "Money,Mining");
     Battle.enemyPokemon = () => ({ isAlive: () => false });
     manager.update();
     expect(active()).toEqual([OakItemType.Cell_Battery]);
     App.game.gameState = GameConstants.GameState.dungeon;
-    Battle.enemyPokemon = () => ({ isAlive: () => true, encounterType: EncounterType.dungeon });
+    Battle.enemyPokemon = () => ({ ...enemy, encounterType: EncounterType.dungeon });
     DungeonRunner.fighting = () => false;
     manager.update();
     expect(active()).toEqual([OakItemType.Cell_Battery]);
     DungeonRunner.fighting = () => true;
     manager.update();
     expect(active()).toEqual([OakItemType.Amulet_Coin]);
+});
+
+test.each(["town", "idle", "paused", "shop"])("Clear all twelve items when inactive in %s", state =>
+{
+    oak.__maxActiveCount = 12;
+    oak.itemList.forEach(item => oak.activate(item.name));
+    App.game.gameState = GameConstants.GameState[state];
+    quests.push(new class UseOakItemQuest { item = OakItemType.Exp_Share; }());
+    manager.update();
+    expect(active()).toEqual([]);
+});
+
+test("No steps, rewards, XP or capture available leaves only the wild shiny bonus", () =>
+{
+    oak.__maxActiveCount = 12;
+    App.game.breeding.eggList = [() => ({ isNone: () => false, canHatch: () => true })];
+    App.game.party.caughtPokemon[0].level = 100;
+    Battle.enemyPokemon = () => ({ ...enemy, catchRate: 0, reward: null });
+    manager.update();
+    expect(active()).toEqual([OakItemType.Shiny_Charm]);
+    App.game.breeding.eggList = [];
+    Battle.enemyPokemon = () => null;
+    manager.update();
+    expect(active()).toEqual([]);
+});
+
+test("Farm bonuses follow growth and mulch independently", () =>
+{
+    oak.__maxActiveCount = 12;
+    App.game.gameState = GameConstants.GameState.town;
+    App.game.farming.plotList = [{ ...growing, stage: () => PlotStage.Berry, mulchTimeLeft: 0 }];
+    manager.update();
+    expect(active()).toEqual([OakItemType.Squirtbottle]);
+    App.game.farming.plotList = [{ ...growing, isEmpty: () => true }];
+    manager.update();
+    expect(active()).toEqual([OakItemType.Sprinklotad]);
+});
+
+test("Mining bonuses stop when tools run out or a layer is being discovered", () =>
+{
+    oak.__maxActiveCount = 12;
+    App.game.gameState = GameConstants.GameState.town;
+    AutomationUnderground.__internal__innerMiningLoop = 1;
+    manager.update();
+    expect(active()).toEqual([OakItemType.Cell_Battery, OakItemType.Explosive_Charge, OakItemType.Treasure_Scanner]);
+    App.game.underground.tools.getTool = type => ({ canUseTool: () => type === UndergroundToolType.Hammer });
+    manager.update();
+    expect(active()).toEqual([OakItemType.Cell_Battery, OakItemType.Treasure_Scanner]);
+    App.game.underground.mine.timeUntilDiscovery = 10;
+    manager.update();
+    expect(active()).toEqual([]);
 });

@@ -34,7 +34,8 @@ class AutomationUtilsOakItem
             Battle.enemyPokemon.subscribe(checkTrainer);
             AutomationTriggers.watch([App.game._gameState, App.game.quests.currentQuests, Battle.enemyPokemon,
                 Battle.catching, DungeonRunner.fighting, GymRunner.running, TemporaryBattleRunner.running,
-                BattleFrontierRunner.started, App.game.statistics.totalPokemonDefeated],
+                BattleFrontierRunner.started, App.game.statistics.totalPokemonDefeated,
+                ...App.game.breeding.eggList, ...App.game.farming.plotList.map(plot => plot.stage)],
                 () => this.update(), { everySeconds: 5, minDelay: 500 });
             this.update();
             return;
@@ -57,7 +58,7 @@ class AutomationUtilsOakItem
         panel.appendChild(menu.createTitleElement("Oak Items"));
         const hint = document.createElement("div");
         hint.style.cssText = "font-size:13px;line-height:1.45;text-align:left;margin:6px 0";
-        hint.append("Slots fill from top to bottom.", document.createElement("br"),
+        hint.append("Only useful items are equipped, in priority order.", document.createElement("br"),
             "Farm mutations and Focus on quests take priority.");
         panel.appendChild(hint);
         const list = document.createElement("div");
@@ -194,9 +195,48 @@ class AutomationUtilsOakItem
         };
     }
 
-    static combatItems = new Set([
-        OakItemType.Rocky_Helmet, OakItemType.Exp_Share, OakItemType.Amulet_Coin, OakItemType.Magic_Ball
-    ]);
+    static isUseful(id, fighting, questRequired)
+    {
+        const game = App.game;
+        const state = game.gameState;
+        const states = GameConstants.GameState;
+        const plots = game.farming.plotList;
+        switch (id)
+        {
+            case OakItemType.Rocky_Helmet:
+                return fighting && !game.challenges.list.disableClickAttack.active()
+                    && (questRequired || this.needsHelmet());
+            case OakItemType.Magic_Ball:
+                return fighting && Battle.enemyPokemon().catchRate > 0;
+            case OakItemType.Exp_Share:
+                return fighting && Battle.enemyPokemon().exp > 0
+                    && (questRequired || game.party.caughtPokemon.some(p => p.level < game.badgeCase.maxLevel()));
+            case OakItemType.Amulet_Coin:
+            {
+                if (!fighting) return false;
+                const reward = Battle.enemyPokemon().reward;
+                return (reward?.currency === GameConstants.Currency.money && reward.amount > 0)
+                    || (state === states.gym && GymBattle.gym.moneyReward > 0);
+            }
+            case OakItemType.Magma_Stone:
+                return (state === states.safari || (fighting && state !== states.temporaryBattle))
+                    && game.breeding.eggList.some(slot => !slot().isNone() && !slot().canHatch());
+            case OakItemType.Shiny_Charm:
+                return state === states.safari || (fighting && !this.isTrainerBattle());
+            case OakItemType.Sprayduck:
+                return plots.some(plot => !plot.isEmpty() && plot.stage() < PlotStage.Berry);
+            case OakItemType.Squirtbottle:
+                return plots.some(plot => !plot.isEmpty());
+            case OakItemType.Sprinklotad:
+                return plots.some(plot => plot.mulchTimeLeft > 0);
+            case OakItemType.Cell_Battery:
+            case OakItemType.Explosive_Charge:
+            case OakItemType.Treasure_Scanner:
+                return Automation.Underground?.canUseOakItem(id) ?? false;
+            default:
+                return false;
+        }
+    }
 
     static inCombat()
     {
@@ -268,10 +308,9 @@ class AutomationUtilsOakItem
         {
             if (wanted.size >= oak.maxActiveCount()) break;
             if (id == null || this.forbiddenItems.includes(id) || !oak.itemList[id]?.isUnlocked()) continue;
-            if (!fighting && this.combatItems.has(id) && !required.includes(id)) continue;
-            if (id === OakItemType.Shiny_Charm && this.isTrainerBattle()) continue;
-            if (id === OakItemType.Rocky_Helmet && !required.includes(id)
-                && (App.game.challenges.list.disableClickAttack.active() || !this.needsHelmet())) continue;
+            // A mutation can explicitly require an otherwise idle item. Quest
+            // preferences only apply while the corresponding activity is running.
+            if (id !== this.mutation?.oakItemToEquip && !this.isUseful(id, fighting, required.includes(id))) continue;
             wanted.add(id);
         }
 
