@@ -199,9 +199,6 @@ class AutomationFocusPokerusCure
             return;
         }
 
-        // Equip the Oak item catch loadout
-        Automation.Focus.__equipLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
-
         // Ensure that the player has some balls available
         const selectedPokeball = parseInt(Automation.Utils.LocalStorage.getValue(Automation.Focus.Settings.BallToUseToCatch));
         if (!Automation.Focus.__ensurePlayerHasEnoughBalls(selectedPokeball))

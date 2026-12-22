@@ -80,7 +80,7 @@ class AutomationItems
                            + Automation.Menu.TooltipSeparator
                            + "⚠️ This can be cost-heavy during early game";
         let oakUpgradeButton =
-            Automation.Menu.addAutomationButton("Oak Items", this.Settings.UpgradeOakItems, oakItemTooltip, this.__internal__oakUpgradeContainer);
+            Automation.Menu.addAutomationButton("Upgrade Oak Items", this.Settings.UpgradeOakItems, oakItemTooltip, this.__internal__oakUpgradeContainer);
         oakUpgradeButton.addEventListener("click", this.__internal__toggleAutoOakUpgrade.bind(this), false);
 
         /** Gems **/

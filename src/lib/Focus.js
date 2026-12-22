@@ -12,7 +12,6 @@ class AutomationFocus
     static Settings = {
                           FeatureEnabled: "Focus-Enabled",
                           FocusedTopic: "Focus-SelectedTopic",
-                          OakItemLoadoutUpdate: "Focus-OakItemLoadoutUpdate",
                           BallToUseToCatch: "Focus-BallToUseToCatch"
                       };
 
@@ -122,9 +121,6 @@ class AutomationFocus
             return;
         }
 
-        // Equip the Oak item catch loadout
-        this.__equipLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
-
         // Equip an "Already caught" pokeball
         Automation.Utils.Pokeball.catchEverythingWith(selectedPokeball);
 
@@ -182,23 +178,6 @@ class AutomationFocus
         else if (destination)
         {
             Automation.Utils.Route.moveToRoute(destination.Route, destination.Region);
-        }
-    }
-
-    /**
-     * @brief Updates the Oak item loadout with the provided @p loadoutCandidates
-     *
-     * @note The loadout will only be modified if the OakItemLoadoutUpdate is enabled
-     *
-     * @see Automation.Utils.OakItem.equipLoadout()
-     *
-     * @param {Array} loadoutCandidates: The wanted loadout composition
-     */
-    static __equipLoadout(loadoutCandidates)
-    {
-        if (Automation.Utils.LocalStorage.getValue(this.Settings.OakItemLoadoutUpdate) === "true")
-        {
-            Automation.Utils.OakItem.equipLoadout(loadoutCandidates);
         }
     }
 
@@ -338,20 +317,6 @@ class AutomationFocus
         \**********************/
 
         this.__internal__buildBallSelectionAdvancedSettings(generalTabContainer);
-
-        /**********************\
-        |*  Toggles settings  *|
-        \**********************/
-
-        // Add some space
-        generalTabContainer.appendChild(document.createElement("br"));
-
-        // OakItem loadout setting
-        const disableOakItemTooltip = "Modifies the oak item loadout automatically";
-        Automation.Menu.addLabeledAdvancedSettingsToggleButton("Optimize oak item loadout",
-                                                               this.Settings.OakItemLoadoutUpdate,
-                                                               disableOakItemTooltip,
-                                                               generalTabContainer);
 
         /*********************\
         |*  Quests settings  *|
@@ -499,7 +464,6 @@ class AutomationFocus
                        + Automation.Menu.TooltipSeparator
                        + "The most efficient route is the one giving\n"
                        + "the most token per game tick.\n"
-                       + "The most efficient Oak items loadout will be equipped.\n"
                        + "The configured balls will automatically be used and bought if needed.",
                 run: function() { this.__goToBestRouteForDungeonToken(); }.bind(this),
                 stop: function()
@@ -669,9 +633,6 @@ class AutomationFocus
             return;
         }
 
-        // Equip the most effective Oak item loadout for XP farming
-        this.__equipLoadout(Automation.Utils.OakItem.Setup.PokemonExp);
-
         Automation.Utils.Route.moveToBestRouteForExp();
     }
 
@@ -693,9 +654,6 @@ class AutomationFocus
         {
             this.__internal__lastFocusData = Automation.Utils.Gym.findBestGymForMoney(bonuses);
         }
-
-        // Equip the 'money' Oak loadout
-        this.__equipLoadout(Automation.Utils.OakItem.Setup.Money);
 
         // Fallback to the exp route if no gym can be found
         if (this.__internal__lastFocusData.bestGymTown === null)

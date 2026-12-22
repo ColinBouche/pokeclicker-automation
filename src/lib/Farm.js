@@ -11,7 +11,6 @@ class AutomationFarm
                           FeatureEnabled: "Farming-Enabled",
                           FocusOnUnlocks: "Farming-FocusOnUnlocks",
                           HarvestLate: "Farming-HarvestLate",
-                          OakItemLoadoutUpdate: "Farming-OakItemLoadoutUpdate",
                           SelectedBerryToPlant: "Farming-SelectedBerryToPlant",
                           UseRichMulch: "Farming-UseRichMulch",
                           UseShovel: "Farming-UseShovel"
@@ -98,7 +97,7 @@ class AutomationFarm
             this.__internal__farmingLoop = null;
 
             // Restore setting
-            Automation.Utils.OakItem.ForbiddenItems = [];
+            Automation.Utils.OakItem.setMutation(null);
         }
     }
 
@@ -191,15 +190,6 @@ class AutomationFarm
                                                                                     this.Settings.FocusOnUnlocks,
                                                                                     unlockTooltip,
                                                                                     farmingSettingPanel);
-
-        // Disable oak items button
-        const disableOakItemTooltip = "Modifies the oak item loadout when required for a mutation to occur"
-                                    + Automation.Menu.TooltipSeparator
-                                    + "⚠️ Disabling this functionality will prevent some berries from being unlocked";
-        Automation.Menu.addLabeledAdvancedSettingsToggleButton("Update oak item loadout when needed",
-                                                               this.Settings.OakItemLoadoutUpdate,
-                                                               disableOakItemTooltip,
-                                                               farmingSettingPanel);
 
         // Gather as late as possible button
         const gatherAsLateAsPossibleTooltip = "Enabling this setting will harvest the berries right before they die.\n"
@@ -408,8 +398,7 @@ class AutomationFarm
 
             if (this.__internal__currentStrategy)
             {
-                this.__internal__removeOakItemIfNeeded();
-                this.__internal__equipOakItemIfNeeded();
+                Automation.Utils.OakItem.setMutation(this.__internal__currentStrategy);
                 this.__internal__currentStrategy.action();
 
                 this.__internal__lastFarmingBerryType = null;
@@ -422,6 +411,7 @@ class AutomationFarm
             // Invalidate the last strategy
             this.__internal__currentStrategy = null;
         }
+        Automation.Utils.OakItem.setMutation(null);
 
         // Update the floating content panel if needed
         this.__internal__updateFloatingPanel();
@@ -488,51 +478,6 @@ class AutomationFarm
             this.__internal__contentFloatingContentContainer.appendChild(textSuffix);
 
             this.__internal__lastFarmingBerryType = selectedBerryType;
-        }
-    }
-
-    /**
-     * @brief Equips the needed Oak item, if the player did not disable the feature
-     */
-    static __internal__equipOakItemIfNeeded()
-    {
-        if ((this.__internal__currentStrategy.oakItemToEquip === null)
-            || (Automation.Utils.LocalStorage.getValue(this.Settings.OakItemLoadoutUpdate) !== "true"))
-        {
-            return;
-        }
-
-        // Equip the right oak item if not already equipped
-        const currentLoadout = App.game.oakItems.itemList.filter((item) => item.isActive);
-
-        if (!currentLoadout.some(item => (item.name == this.__internal__currentStrategy.oakItemToEquip)))
-        {
-            // Remove the last item of the current loadout if needed
-            if (currentLoadout.length === App.game.oakItems.maxActiveCount())
-            {
-                App.game.oakItems.deactivate(currentLoadout.reverse()[0].name);
-            }
-
-            // Equip the needed item
-            App.game.oakItems.activate(this.__internal__currentStrategy.oakItemToEquip);
-        }
-    }
-
-    /**
-     * @brief Removes the unwanted Oak item, if the player did not disable the feature
-     */
-    static __internal__removeOakItemIfNeeded()
-    {
-        if (Automation.Utils.LocalStorage.getValue(this.Settings.OakItemLoadoutUpdate) !== "true")
-        {
-            return;
-        }
-
-        Automation.Utils.OakItem.ForbiddenItems = this.__internal__currentStrategy.forbiddenOakItems;
-
-        for (const item of this.__internal__currentStrategy.forbiddenOakItems)
-        {
-            App.game.oakItems.deactivate(item);
         }
     }
 
@@ -2151,7 +2096,7 @@ class AutomationFarm
 
         const oakItem = App.game.oakItems.itemList[this.__internal__currentStrategy.oakItemToEquip];
 
-        if ((Automation.Utils.LocalStorage.getValue(this.Settings.OakItemLoadoutUpdate) !== "true")
+        if ((Automation.Utils.LocalStorage.getValue(Automation.Utils.OakItem.featureKey) !== "true")
             && !oakItem.isActive)
         {
             this.__internal__disableAutoUnlock("The next unlock requires the '" + oakItem.displayName + "' Oak item\n"
@@ -2161,7 +2106,7 @@ class AutomationFarm
             // Set a watcher to re-enable the feature once the item is equipped or the option was re-enabled
             const watcher = AutomationTriggers.watch([], function()
                 {
-                    if ((Automation.Utils.LocalStorage.getValue(this.Settings.OakItemLoadoutUpdate) === "true")
+                    if ((Automation.Utils.LocalStorage.getValue(Automation.Utils.OakItem.featureKey) === "true")
                         || oakItem.isActive)
                     {
                         Automation.Menu.setButtonDisabledState(this.Settings.FocusOnUnlocks, false);
@@ -2290,7 +2235,7 @@ class AutomationFarm
     {
         Automation.Menu.forceAutomationState(this.Settings.FocusOnUnlocks, false);
         Automation.Menu.setButtonDisabledState(this.Settings.FocusOnUnlocks, true, reason);
-        Automation.Utils.OakItem.ForbiddenItems = [];
+        Automation.Utils.OakItem.setMutation(null);
         this.__internal__currentStrategy = null;
     }
 

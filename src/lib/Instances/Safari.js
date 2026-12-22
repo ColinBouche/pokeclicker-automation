@@ -303,9 +303,6 @@ class AutomationSafari
             // Reset internal data
             this.__internal__resetInternalData();
 
-            // Equip the Oak item catch loadout
-            Automation.Focus.__equipLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
-
             // Only enter the Safari for this loop iteration
             Safari.payEntranceFee();
             return;

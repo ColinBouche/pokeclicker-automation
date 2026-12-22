@@ -24,7 +24,7 @@ class AutomationFocusQuests
                 tooltip: "Automatically adds and completes quests"
                        + Automation.Menu.TooltipSeparator
                        + "This mode fully automates quest completion\n"
-                       + "It automatically equips Oak items and balls\n"
+                       + "When enabled, Oak Items prioritizes quests\n"
                        + "It automatically moves to the appropriate location\n"
                        + "It automatically attacks, starts gym and enters dungeons"
                        + Automation.Menu.TooltipSeparator
@@ -471,16 +471,11 @@ class AutomationFocusQuests
                 // Buy some ball to be prepared
                 const selectedPokeball = parseInt(Automation.Utils.LocalStorage.getValue(Automation.Focus.Settings.BallToUseToCatch));
                 this.__internal__tryBuyBallIfUnderThreshold(selectedPokeball, 10);
-                this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
             }
             else if (currentQuests.some((quest) => Automation.Utils.isInstanceOf(quest, "GainMoneyQuest")))
             {
                 this.__internal__farmSomeMoney();
                 return;
-            }
-            else
-            {
-                this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonExp);
             }
 
             Automation.Utils.Route.moveToBestRouteForExp();
@@ -488,11 +483,10 @@ class AutomationFocusQuests
     }
 
     /**
-     * @brief Equips the Money loadout and move to the best place to farm money
+     * @brief Moves to the best place to farm money
      */
     static __internal__farmSomeMoney()
     {
-        this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.Money);
 
         const bestGym = Automation.Utils.Gym.findBestGymForMoney();
         if (bestGym.bestGymTown !== null)
@@ -543,7 +537,7 @@ class AutomationFocusQuests
      */
     static __internal__workOnCapturePokemonTypesQuest(quest)
     {
-        // Add a pokeball to the Caught type and set the PokemonCatch setup
+        // Add a pokeball to the Caught type
         const selectedPokeball = parseInt(Automation.Utils.LocalStorage.getValue(Automation.Focus.Settings.BallToUseToCatch));
         const hasBalls = this.__internal__trySelectBallToCatch(selectedPokeball);
 
@@ -551,7 +545,6 @@ class AutomationFocusQuests
         {
             Automation.Utils.Pokeball.restrictCaptureToPokemonType(quest.type);
 
-            this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
             const bestRoute = Automation.Utils.Route.findBestRouteForFarmingType(quest.type);
             Automation.Utils.Route.moveToRoute(bestRoute.Route, bestRoute.Region);
         }
@@ -613,7 +606,6 @@ class AutomationFocusQuests
 
         if (catchShadows)
         {
-            this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
             Automation.Utils.Pokeball.catchEverythingWith(selectedPokeball);
             Automation.Utils.Pokeball.restrictCaptureToShadow(true);
             Automation.Utils.Pokeball.enableAutomationFilter();
@@ -689,8 +681,6 @@ class AutomationFocusQuests
         // Use the user's default setting, if no other quest requires pokéball
         Automation.Utils.Pokeball.disableAutomationFilter();
 
-        this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonExp);
-
         Automation.Utils.Route.moveToRoute(quest.route, quest.region);
     }
 
@@ -705,8 +695,6 @@ class AutomationFocusQuests
     {
         // Use the user's default setting, if no other quest requires pokéball
         Automation.Utils.Pokeball.disableAutomationFilter();
-
-        this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonExp);
 
         Automation.Focus.__goToBestGymOrRouteForGem(quest.type);
     }
@@ -728,7 +716,6 @@ class AutomationFocusQuests
         }
         else
         {
-            this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonExp);
 
             // Use the user's default setting, if no other quest requires pokéball
             Automation.Utils.Pokeball.disableAutomationFilter();
@@ -752,7 +739,6 @@ class AutomationFocusQuests
 
         if (hasBalls)
         {
-            this.__internal__equipOptimizedLoadout(Automation.Utils.OakItem.Setup.PokemonCatch);
             // Go to the highest route, for higher quest point income
             Automation.Utils.Route.moveToHighestDungeonTokenIncomeRoute(ballType);
         }
@@ -806,8 +792,6 @@ class AutomationFocusQuests
             {
                 // No more balls, go farm to buy some
                 Automation.Utils.Pokeball.disableAutomationFilter();
-
-                Automation.Focus.__equipLoadout(Automation.Utils.OakItem.Setup.Money);
 
                 let bestGym = Automation.Utils.Gym.findBestGymForMoney();
 
@@ -968,44 +952,11 @@ class AutomationFocusQuests
         return 0;
     }
 
-    /**
-     * @brief Amends the @p loadoutCandidates with any side quests needed Oak item, and equips the resulting loadout
-     *
-     * @param {Array} loadoutCandidates: The wanted loadout composition
-     */
-    static __internal__equipOptimizedLoadout(loadoutCandidates)
+    static oakQuests()
     {
-        let optimumItems = [];
-
-        const currentQuests = this.__internal__getFilteredCurrentQuests();
-
-        // Always equip UseOakItemQuest items 1st
-        const useOakItemQuests = currentQuests.filter((quest) => Automation.Utils.isInstanceOf(quest, "UseOakItemQuest"));
-        if (useOakItemQuests.length == 1)
-        {
-            optimumItems.push(useOakItemQuests[0].item);
-        }
-
-        if (currentQuests.some((quest) => Automation.Utils.isInstanceOf(quest, "CatchShiniesQuest")))
-        {
-            optimumItems.push(OakItemType.Shiny_Charm);
-        }
-
-        let resultLoadout = loadoutCandidates;
-        // Reverse iterate so the order is preserved, since the items will be prepended to the list
-        for (const wantedItem of optimumItems.reverse())
-        {
-            if (App.game.oakItems.isUnlocked(wantedItem))
-            {
-                // Remove the item from the default loadout if it already exists, so we are sure it ends up in the 1st position
-                resultLoadout = resultLoadout.filter((item) => item !== wantedItem);
-
-                // Prepend the needed item
-                resultLoadout.unshift(wantedItem);
-            }
-        }
-
-        Automation.Focus.__equipLoadout(resultLoadout);
+        if (!this.__internal__autoQuestLoop) return [];
+        return this.__internal__getFilteredCurrentQuests().filter(quest => !quest.isCompleted())
+            .sort(this.__internal__sortQuestByPriority);
     }
 
     /**

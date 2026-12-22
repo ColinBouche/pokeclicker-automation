@@ -68,6 +68,7 @@ class Automation
                     // 'Automation' panel
                     this.Click.initialize(initStep);
                     this.BattleItems.initialize(initStep);
+                    this.Utils.OakItem.initialize(initStep);
                     this.Focus.initialize(initStep);
                     this.GemFarming.initialize(initStep);
                     this.Hatchery.initialize(initStep);

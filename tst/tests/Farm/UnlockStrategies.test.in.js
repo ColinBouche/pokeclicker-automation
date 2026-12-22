@@ -161,7 +161,7 @@ function runBerryMutationTest(targetBerry,
 
     // Check the forbidden Oak items
     expect(Automation.Farm.__internal__currentStrategy.forbiddenOakItems).toEqual(expectedForbiddenItems);
-    expect(Automation.Utils.OakItem.ForbiddenItems).toEqual(expectedForbiddenItems);
+    expect(Automation.Utils.OakItem.forbiddenItems).toEqual(expectedForbiddenItems);
 
     // Cleanup the layout
     clearTheFarm();
@@ -292,7 +292,7 @@ function runBerryMutationTestNoTiming(targetBerry,
 
     // Check the forbidden Oak items
     expect(Automation.Farm.__internal__currentStrategy.forbiddenOakItems).toEqual([]);
-    expect(Automation.Utils.OakItem.ForbiddenItems).toEqual([]);
+    expect(Automation.Utils.OakItem.forbiddenItems).toEqual([]);
 
     // Simulate a mutation in plot 8
     if (!dontMutateOrClean)
@@ -432,8 +432,8 @@ beforeAll(() =>
         expect(Automation.Utils.LocalStorage.getValue(Automation.Farm.Settings.FocusOnUnlocks)).toBe("true");
 
         // Simulate Unlock setting being enabled by default (done in the Automation.InitSteps.BuildMenu)
-        Automation.Utils.LocalStorage.setValue(Automation.Farm.Settings.OakItemLoadoutUpdate, true);
-        expect(Automation.Utils.LocalStorage.getValue(Automation.Farm.Settings.OakItemLoadoutUpdate)).toBe("true");
+        Automation.Utils.LocalStorage.setValue(Automation.Utils.OakItem.featureKey, true);
+        expect(Automation.Utils.LocalStorage.getValue(Automation.Utils.OakItem.featureKey)).toBe("true");
 
         App.game.oakItems.deactivateAll();
     });
@@ -1673,7 +1673,7 @@ describe(`${AutomationTestUtils.categoryPrefix}Gen 4 unlocks`, () =>
 
         // Check the forbidden Oak items
         expect(Automation.Farm.__internal__currentStrategy.forbiddenOakItems).toEqual([]);
-        expect(Automation.Utils.OakItem.ForbiddenItems).toEqual([]);
+        expect(Automation.Utils.OakItem.forbiddenItems).toEqual([]);
 
         // Simulate the berries being close to death
         const cheriBerryData = BerryList[BerryType.Cheri];
@@ -2755,7 +2755,7 @@ describe(`${AutomationTestUtils.categoryPrefix}Edge cases`, () =>
         App.game.farming.__berryListCount[BerryType.Shuca] = 0;
 
         // Simulate the player turning the auto-equip setting off
-        Automation.Utils.LocalStorage.setValue(Automation.Farm.Settings.OakItemLoadoutUpdate, false);
+        Automation.Utils.LocalStorage.setValue(Automation.Utils.OakItem.featureKey, false);
 
         // Simulate the player turning the feature back on
         Automation.Utils.LocalStorage.setValue(Automation.Farm.Settings.FocusOnUnlocks, true);
@@ -2829,7 +2829,7 @@ describe(`${AutomationTestUtils.categoryPrefix}Edge cases`, () =>
         App.game.oakItems.activate(OakItemType.Cell_Battery);
 
         // Simulate the player turning the auto-equip setting back on
-        Automation.Utils.LocalStorage.setValue(Automation.Farm.Settings.OakItemLoadoutUpdate, true);
+        Automation.Utils.LocalStorage.setValue(Automation.Utils.OakItem.featureKey, true);
 
         // Simulate the player turning the unlock setting back on
         Automation.Utils.LocalStorage.setValue(Automation.Farm.Settings.FocusOnUnlocks, true);
