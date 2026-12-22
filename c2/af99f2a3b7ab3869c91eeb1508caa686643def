@@ -1,0 +1,22 @@
+src/lib/Utils/OakItem.js
+  s_990063d0c7076c::t_d7ba39bca77dbc 8,23-34,164-196,199-203,205,208,210-212,214-215,221,227-235,253
+  s_990063d0c7076c::t_b22ec93d3a772d 56-60,62,71-93,98,101
+tst/tests/OakItems.test.in.js
+  s_990063d0c7076c::t_d7ba39bca77dbc 7,17,33,65,108,115-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c2af99f2a3b7ab3869c91eeb1508caa686643def",
+  "prompts": {},
+  "sessions": {
+    "s_990063d0c7076c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29df6-aeeb-7b63-b782-8d9bd06b16fc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
