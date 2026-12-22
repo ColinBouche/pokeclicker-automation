@@ -5,7 +5,7 @@ class AutomationUtilsOakItem
     static mutation = null;
     static activities = {
         Combat: [OakItemType.Rocky_Helmet],
-        Hatchery: [OakItemType.Exp_Share, OakItemType.Magma_Stone],
+        Hatchery: [OakItemType.Magma_Stone, OakItemType.Exp_Share],
         Shinies: [OakItemType.Shiny_Charm],
         Catching: [OakItemType.Magic_Ball],
         Money: [OakItemType.Amulet_Coin],
@@ -20,6 +20,18 @@ class AutomationUtilsOakItem
             // prepareCatch reads the catch bonus immediately after setting catching(true).
             // A deferred AutomationTriggers callback would miss the throw.
             Battle.catching.subscribe(catching => this.onCapture(catching));
+            this.installEggHooks(Egg.prototype);
+            // Do not wait for the throttled refresh when a trainer fight starts or ends.
+            let trainer = this.isTrainerBattle();
+            const checkTrainer = () =>
+            {
+                const current = this.isTrainerBattle();
+                if (trainer === current) return;
+                trainer = current;
+                this.update();
+            };
+            App.game._gameState.subscribe(checkTrainer);
+            Battle.enemyPokemon.subscribe(checkTrainer);
             AutomationTriggers.watch([App.game._gameState, App.game.quests.currentQuests, Battle.enemyPokemon],
                 () => this.update(), { everySeconds: 5, minDelay: 500 });
             this.update();
@@ -41,9 +53,13 @@ class AutomationUtilsOakItem
         const panel = menu.addSettingPanel(container);
         menu.addSeparator(container);
         panel.appendChild(menu.createTitleElement("Oak Items"));
-        panel.append("First activity takes priority. Remaining slots follow the list.");
-        panel.append(document.createElement("br"), "Farm mutations and Focus on quests take precedence.");
+        const hint = document.createElement("div");
+        hint.style.cssText = "font-size:13px;line-height:1.45;text-align:left;margin:6px 0";
+        hint.append("Slots fill from top to bottom.", document.createElement("br"),
+            "Farm mutations and Focus on quests take priority.");
+        panel.appendChild(hint);
         const list = document.createElement("div");
+        list.style.cssText = "width:350px;text-align:left;line-height:1.3";
         panel.appendChild(list);
         const render = () =>
         {
@@ -52,13 +68,37 @@ class AutomationUtilsOakItem
             order.forEach((name, index) =>
             {
                 const row = document.createElement("div");
-                row.style.cssText = "display:flex;align-items:center;gap:5px;margin-top:5px";
+                row.style.cssText = "display:grid;grid-template-columns:1fr 28px 28px;align-items:center;"
+                    + "gap:5px;padding:7px 0;border-top:1px solid #ffffff26";
+                const label = document.createElement("div");
+                const title = document.createElement("strong");
+                title.textContent = name;
+                const details = document.createElement("small");
+                details.style.cssText = "display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:3px;color:#d4dfef;font-size:12px";
+                for (const id of this.activities[name])
+                {
+                    const item = App.game.oakItems.itemList[id];
+                    if (!item) continue;
+                    const entry = document.createElement("span");
+                    entry.style.cssText = "display:inline-flex;align-items:center;gap:4px;white-space:nowrap";
+                    const icon = document.createElement("img");
+                    icon.src = `assets/images/oakitems/${OakItemType[id]}.png`;
+                    icon.width = icon.height = 20;
+                    icon.alt = "";
+                    icon.onerror = () => icon.hidden = true;
+                    entry.append(icon, item.displayName);
+                    details.appendChild(entry);
+                }
+                label.append(title, details);
+                row.appendChild(label);
                 for (const delta of [-1, 1])
                 {
                     const button = document.createElement("button");
                     button.className = "btn btn-sm btn-secondary";
+                    button.style.cssText = "padding:0;height:28px;font-size:16px;line-height:1";
                     button.textContent = delta < 0 ? "↑" : "↓";
                     button.title = "Move " + name + (delta < 0 ? " up" : " down");
+                    button.setAttribute("aria-label", button.title);
                     button.disabled = !order[index + delta];
                     button.onclick = () =>
                     {
@@ -70,13 +110,6 @@ class AutomationUtilsOakItem
                     };
                     row.appendChild(button);
                 }
-                const items = this.activities[name].map(id => App.game.oakItems.itemList[id]?.displayName).filter(Boolean);
-                const label = document.createElement("div");
-                const details = document.createElement("small");
-                details.style.display = "block";
-                details.textContent = items.join(", ");
-                label.append(name, details);
-                row.appendChild(label);
                 list.appendChild(row);
             });
         };
@@ -128,37 +161,78 @@ class AutomationUtilsOakItem
     static captureSwap = null;
     static equippedPriority = [];
 
+    static isTrainerBattle()
+    {
+        const state = App.game.gameState;
+        const states = GameConstants.GameState;
+        return state === states.gym || state === states.battleFrontier
+            || ((state === states.dungeon || state === states.temporaryBattle)
+                && Battle.enemyPokemon()?.encounterType === EncounterType.trainer);
+    }
+
+    static installEggHooks(prototype)
+    {
+        // Egg weights the shiny bonus by steps, after applying the Magma Stone
+        // multiplier. Hatching can also roll a separate, previously uncaught baby.
+        const manager = this;
+        for (const method of ["updateShinyChance", "hatch"])
+        {
+            const original = prototype[method];
+            if (typeof original !== "function") continue;
+            prototype[method] = function(...args)
+            {
+                const restore = manager.borrowItem(OakItemType.Shiny_Charm);
+                try
+                {
+                    return original.apply(this, args);
+                }
+                finally
+                {
+                    restore?.();
+                }
+            };
+        }
+    }
+
     static onCapture(catching)
     {
-        const oak = App.game.oakItems;
-        const ball = OakItemType.Magic_Ball;
-        if (!catching)
+        if (catching)
         {
-            if (!this.captureSwap) return;
-            const { replaced } = this.captureSwap;
-            this.captureSwap = null;
-            oak.deactivate(ball);
-            if (replaced != null) oak.activate(replaced);
-            return;
+            this.captureSwap ??= this.borrowItem(OakItemType.Magic_Ball);
         }
+        else
+        {
+            this.captureSwap?.();
+            this.captureSwap = null;
+        }
+    }
 
+    static borrowItem(id)
+    {
+        const oak = App.game.oakItems;
         if (this.captureSwap || Automation.Utils.LocalStorage.getValue(this.featureKey) !== "true"
-            || oak.itemList[ball].isActive || !oak.itemList[ball].isUnlocked() || !oak.maxActiveCount()
-            || App.game.challenges.list.disableOakItems?.active()) return;
+            || oak.itemList[id].isActive || !oak.itemList[id].isUnlocked() || !oak.maxActiveCount()
+            || this.forbiddenItems.includes(id) || App.game.challenges.list.disableOakItems?.active()) return null;
 
         const active = oak.itemList.filter(item => item.isActive).map(item => item.name);
         let replaced = null;
         if (active.length >= oak.maxActiveCount())
         {
-            // Damage no longer matters once the opponent is defeated.
+            // Click damage is irrelevant during an egg roll or a throw.
             replaced = active.includes(OakItemType.Rocky_Helmet) ? OakItemType.Rocky_Helmet
                 : active.find(id => !this.equippedPriority.includes(id))
                     ?? this.equippedPriority.findLast(id => active.includes(id));
             oak.deactivate(replaced);
         }
-        this.captureSwap = { replaced };
-        oak.activate(ball);
-        if (!oak.itemList[ball].isActive) this.onCapture(false);
+        oak.activate(id);
+        const restore = () =>
+        {
+            oak.deactivate(id);
+            if (replaced != null) oak.activate(replaced);
+        };
+        if (oak.itemList[id].isActive) return restore;
+        restore();
+        return null;
     }
 
     static update()
@@ -176,6 +250,7 @@ class AutomationUtilsOakItem
         {
             if (wanted.size >= oak.maxActiveCount()) break;
             if (id == null || this.forbiddenItems.includes(id) || !oak.itemList[id]?.isUnlocked()) continue;
+            if (id === OakItemType.Shiny_Charm && this.isTrainerBattle()) continue;
             if (id === OakItemType.Rocky_Helmet && !required.includes(id)
                 && (App.game.challenges.list.disableClickAttack.active() || !this.needsHelmet())) continue;
             wanted.add(id);
