@@ -20,7 +20,7 @@ class AutomationUtilsOakItem
             // prepareCatch reads the catch bonus immediately after setting catching(true).
             // A deferred AutomationTriggers callback would miss the throw.
             Battle.catching.subscribe(catching => this.onCapture(catching));
-            this.installEggHooks(Egg.prototype);
+            this.installHatchHook(Egg.prototype);
             // Do not wait for the throttled refresh when a trainer fight starts or ends.
             let trainer = this.isTrainerBattle();
             const checkTrainer = () =>
@@ -32,7 +32,9 @@ class AutomationUtilsOakItem
             };
             App.game._gameState.subscribe(checkTrainer);
             Battle.enemyPokemon.subscribe(checkTrainer);
-            AutomationTriggers.watch([App.game._gameState, App.game.quests.currentQuests, Battle.enemyPokemon],
+            AutomationTriggers.watch([App.game._gameState, App.game.quests.currentQuests, Battle.enemyPokemon,
+                Battle.catching, DungeonRunner.fighting, GymRunner.running, TemporaryBattleRunner.running,
+                BattleFrontierRunner.started, App.game.statistics.totalPokemonDefeated],
                 () => this.update(), { everySeconds: 5, minDelay: 500 });
             this.update();
             return;
@@ -159,6 +161,7 @@ class AutomationUtilsOakItem
     }
 
     static captureSwap = null;
+    static catching = false;
     static equippedPriority = [];
 
     static isTrainerBattle()
@@ -170,32 +173,46 @@ class AutomationUtilsOakItem
                 && Battle.enemyPokemon()?.encounterType === EncounterType.trainer);
     }
 
-    static installEggHooks(prototype)
+    static installHatchHook(prototype)
     {
-        // Egg weights the shiny bonus by steps, after applying the Magma Stone
-        // multiplier. Hatching can also roll a separate, previously uncaught baby.
+        // Only the extra baby roll benefits at hatch time. Leave step bonuses
+        // entirely to the equipped loadout.
+        const hatch = prototype.hatch;
+        if (typeof hatch !== "function") return;
         const manager = this;
-        for (const method of ["updateShinyChance", "hatch"])
+        prototype.hatch = function(...args)
         {
-            const original = prototype[method];
-            if (typeof original !== "function") continue;
-            prototype[method] = function(...args)
+            const restore = manager.borrowItem(OakItemType.Shiny_Charm);
+            try
             {
-                const restore = manager.borrowItem(OakItemType.Shiny_Charm);
-                try
-                {
-                    return original.apply(this, args);
-                }
-                finally
-                {
-                    restore?.();
-                }
-            };
-        }
+                return hatch.apply(this, args);
+            }
+            finally
+            {
+                restore?.();
+            }
+        };
+    }
+
+    static combatItems = new Set([
+        OakItemType.Rocky_Helmet, OakItemType.Exp_Share, OakItemType.Amulet_Coin, OakItemType.Magic_Ball
+    ]);
+
+    static inCombat()
+    {
+        const state = App.game.gameState;
+        const states = GameConstants.GameState;
+        const running = state === states.fighting
+            || (state === states.dungeon && DungeonRunner.fighting())
+            || (state === states.gym && GymRunner.running())
+            || (state === states.temporaryBattle && TemporaryBattleRunner.running())
+            || (state === states.battleFrontier && BattleFrontierRunner.started());
+        return running && Battle.enemyPokemon()?.isAlive();
     }
 
     static onCapture(catching)
     {
+        this.catching = catching;
         if (catching)
         {
             this.captureSwap ??= this.borrowItem(OakItemType.Magic_Ball);
@@ -237,19 +254,21 @@ class AutomationUtilsOakItem
 
     static update()
     {
-        if (this.captureSwap) return;
         if (Automation.Utils.LocalStorage.getValue(this.featureKey) !== "true") return;
+        if (this.catching) return;
         const oak = App.game.oakItems;
         const quests = Automation.Focus?.Quests.oakQuests() ?? [];
         const required = [this.mutation?.oakItemToEquip,
             ...quests.filter(q => q.constructor.name === "UseOakItemQuest").map(q => q.item)];
         const activities = [...quests.map(q => this.questActivities[q.constructor.name]), ...this.order()];
         const candidates = new Set([...required, ...activities.flatMap(name => this.activities[name] ?? [])]);
+        const fighting = this.inCombat();
         const wanted = new Set();
         for (const id of candidates)
         {
             if (wanted.size >= oak.maxActiveCount()) break;
             if (id == null || this.forbiddenItems.includes(id) || !oak.itemList[id]?.isUnlocked()) continue;
+            if (!fighting && this.combatItems.has(id) && !required.includes(id)) continue;
             if (id === OakItemType.Shiny_Charm && this.isTrainerBattle()) continue;
             if (id === OakItemType.Rocky_Helmet && !required.includes(id)
                 && (App.game.challenges.list.disableClickAttack.active() || !this.needsHelmet())) continue;

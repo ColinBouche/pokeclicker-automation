@@ -5,7 +5,11 @@ import "tst/imports/AutomationUtils.import.js";
 const quests = [];
 const Automation = { Utils: AutomationUtils, Focus: { Quests: { oakQuests: () => quests } } };
 const EncounterType = { trainer: 1, dungeon: 2 };
-const Battle = { enemyPokemon: () => ({ maxHealth: () => 180 }) };
+const GymRunner = { running: () => true };
+const DungeonRunner = { fighting: () => true };
+const TemporaryBattleRunner = { running: () => true };
+const BattleFrontierRunner = { started: () => true };
+const Battle = { enemyPokemon: () => ({ maxHealth: () => 180, isAlive: () => true }) };
 const manager = Automation.Utils.OakItem;
 const storage = Automation.Utils.LocalStorage;
 const oak = App.game.oakItems;
@@ -14,7 +18,7 @@ const active = () => oak.itemList.filter(item => item.isActive).map(item => item
 beforeEach(() =>
 {
     quests.length = 0;
-    Battle.enemyPokemon = () => ({ maxHealth: () => 180 });
+    Battle.enemyPokemon = () => ({ maxHealth: () => 180, isAlive: () => true });
     manager.mutation = null;
     storage.setValue(manager.featureKey, true);
     storage.setValue(manager.orderKey, "Combat,Hatchery");
@@ -111,6 +115,7 @@ test("Capture borrows the lowest priority slot and restores it even if disabled 
     expect(active()).toEqual([OakItemType.Exp_Share, OakItemType.Magma_Stone]);
     manager.onCapture(true);
     expect(active()).toEqual([OakItemType.Exp_Share, OakItemType.Magma_Stone]);
+    manager.onCapture(false);
 });
 
 test.each(["gym", "battleFrontier", "dungeon", "temporaryBattle"])("Skip Shiny Charm against trainers in %s", state =>
@@ -119,11 +124,11 @@ test.each(["gym", "battleFrontier", "dungeon", "temporaryBattle"])("Skip Shiny C
     manager.update();
     expect(active()).toEqual([OakItemType.Shiny_Charm]);
     App.game.gameState = GameConstants.GameState[state];
-    Battle.enemyPokemon = () => ({ encounterType: EncounterType.trainer });
+    Battle.enemyPokemon = () => ({ isAlive: () => true, encounterType: EncounterType.trainer });
     manager.update();
     expect(active()).toEqual([OakItemType.Magma_Stone]);
     App.game.gameState = GameConstants.GameState.dungeon;
-    Battle.enemyPokemon = () => ({ encounterType: EncounterType.dungeon });
+    Battle.enemyPokemon = () => ({ isAlive: () => true, encounterType: EncounterType.dungeon });
     manager.update();
     expect(active()).toEqual([OakItemType.Shiny_Charm]);
 });
@@ -138,29 +143,58 @@ test("Hatchery prefers Magma Stone and falls back to EXP Share when locked", () 
     expect(active()).toEqual([OakItemType.Exp_Share]);
 });
 
-test("Egg rolls temporarily borrow a slot and restore it even after an error", () =>
+test("Egg steps use the current loadout and only hatching borrows the charm", () =>
 {
     App.game.gameState = GameConstants.GameState.gym;
     storage.setValue(manager.orderKey, "Shinies,Hatchery");
     manager.update();
     const egg = {
-        steps: 3,
-        updateShinyChance(amount) {
-            expect(active()).toEqual([OakItemType.Shiny_Charm]);
-            return this.steps + amount;
-        },
+        updateShinyChance: active,
         hatch() {
             expect(active()).toEqual([OakItemType.Shiny_Charm]);
             throw new Error("interrupted");
         }
     };
-    manager.installEggHooks(egg);
-    expect(egg.updateShinyChance(2)).toBe(5);
-    expect(active()).toEqual([OakItemType.Magma_Stone]);
+    manager.installHatchHook(egg);
+    expect(egg.updateShinyChance()).toEqual([OakItemType.Magma_Stone]);
     expect(() => egg.hatch()).toThrow("interrupted");
     expect(active()).toEqual([OakItemType.Magma_Stone]);
     storage.setValue(manager.featureKey, false);
     const disabled = { hatch: active };
-    manager.installEggHooks(disabled);
+    manager.installHatchHook(disabled);
     expect(disabled.hatch()).toEqual([OakItemType.Magma_Stone]);
+});
+
+test("Idle slots go to other activities and combat priorities return on the next fight", () =>
+{
+    storage.setValue(manager.orderKey, "Combat,Money,Catching,Hatchery,Farming");
+    App.game.party.calculateClickAttack = () => 10;
+    oak.__maxActiveCount = 5;
+    manager.update();
+    const before = active();
+    expect(before).toEqual([OakItemType.Magic_Ball, OakItemType.Amulet_Coin, OakItemType.Rocky_Helmet,
+        OakItemType.Exp_Share, OakItemType.Magma_Stone]);
+    App.game.gameState = GameConstants.GameState.town;
+    manager.update();
+    expect(active()).toEqual([OakItemType.Sprayduck, OakItemType.Shiny_Charm, OakItemType.Magma_Stone,
+        OakItemType.Squirtbottle, OakItemType.Sprinklotad]);
+    App.game.gameState = GameConstants.GameState.fighting;
+    manager.update();
+    expect(active()).toEqual(before);
+});
+
+test("Defeated opponents and dungeon exploration do not count as active battles", () =>
+{
+    storage.setValue(manager.orderKey, "Money,Mining");
+    Battle.enemyPokemon = () => ({ isAlive: () => false });
+    manager.update();
+    expect(active()).toEqual([OakItemType.Cell_Battery]);
+    App.game.gameState = GameConstants.GameState.dungeon;
+    Battle.enemyPokemon = () => ({ isAlive: () => true, encounterType: EncounterType.dungeon });
+    DungeonRunner.fighting = () => false;
+    manager.update();
+    expect(active()).toEqual([OakItemType.Cell_Battery]);
+    DungeonRunner.fighting = () => true;
+    manager.update();
+    expect(active()).toEqual([OakItemType.Amulet_Coin]);
 });
