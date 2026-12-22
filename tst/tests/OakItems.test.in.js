@@ -271,3 +271,55 @@ test("Mining bonuses stop when tools run out or a layer is being discovered", ()
     manager.update();
     expect(active()).toEqual([]);
 });
+
+import "src/lib/Triggers.js";
+
+const Settings = { getSetting: () => ({ value: true }) };
+
+test.each([true, false])("A full battery frees its slot even when discharge availability is %s", ready =>
+{
+    storage.setValue(manager.orderKey, "Mining");
+    AutomationUnderground.__internal__innerMiningLoop = 1;
+    const battery = App.game.underground.battery;
+    battery.canDischarge = () => ready;
+    manager.update();
+    expect(active()).toEqual([OakItemType.Cell_Battery]);
+    battery.charges = battery.maxCharges;
+    manager.update();
+    expect(active()).toEqual([OakItemType.Explosive_Charge]);
+    battery.charges = 0;
+    manager.update();
+    expect(active()).toEqual([OakItemType.Cell_Battery]);
+});
+
+test("Mining discharges on startup and as soon as allowed without tools or Oak Items", () =>
+{
+    jest.useFakeTimers();
+    const mine = App.game.underground;
+    storage.setValue(manager.featureKey, false);
+    App.game.statistics.secondsPlayed = observable(0);
+    mine.tools.getTool = () => ({ canUseTool: observable(false) });
+    const ready = observable(true);
+    mine.battery.canDischarge = ready;
+    mine.battery.discharge = jest.fn(() => ready(false));
+    try
+    {
+        AutomationUnderground.toggleAutoMining(true);
+        expect(mine.battery.discharge).toHaveBeenCalledTimes(1);
+        ready(true);
+        jest.advanceTimersByTime(0);
+        expect(mine.battery.discharge).toHaveBeenCalledTimes(2);
+        expect(active()).toEqual([]);
+        AutomationUnderground.toggleAutoMining(false);
+        ready(true);
+        jest.advanceTimersByTime(0);
+        expect(mine.battery.discharge).toHaveBeenCalledTimes(2);
+    }
+    finally
+    {
+        AutomationUnderground.toggleAutoMining(false);
+        clearInterval(AutomationUnderground.__internal__innerMiningLoop);
+        AutomationUnderground.__internal__innerMiningLoop = null;
+        jest.useRealTimers();
+    }
+});

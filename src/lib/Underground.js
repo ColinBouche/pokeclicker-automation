@@ -16,7 +16,7 @@ class AutomationUnderground
         if (id === OakItemType.Explosive_Charge) return canUse(UndergroundToolType.Bomb);
         if (id === OakItemType.Cell_Battery && underground.battery.charges >= underground.battery.maxCharges)
         {
-            return underground.battery.canDischarge();
+            return false;
         }
         return [UndergroundToolType.Hammer, UndergroundToolType.Chisel, UndergroundToolType.Bomb].some(canUse);
     }
@@ -83,10 +83,11 @@ class AutomationUnderground
             // Only set a loop if there is none active
             if (this.__internal__autoMiningLoop === null)
             {
-                // Set auto-mine loop
-                this.__internal__autoMiningLoop = AutomationTriggers.watch(
-                    [UndergroundToolType.Hammer, UndergroundToolType.Chisel, UndergroundToolType.Bomb, UndergroundToolType.Survey]
-                        .map(type => App.game.underground.tools.getTool(type).canUseTool),
+                const tools = [UndergroundToolType.Hammer, UndergroundToolType.Chisel,
+                    UndergroundToolType.Bomb, UndergroundToolType.Survey];
+                const sources = tools.map(type => App.game.underground.tools.getTool(type).canUseTool);
+                sources.push(App.game.underground.battery.canDischarge);
+                this.__internal__autoMiningLoop = AutomationTriggers.watch(sources,
                     this.__internal__miningLoop.bind(this), { everySeconds: 10 });
                 this.__internal__miningLoop();
             }
@@ -133,7 +134,7 @@ class AutomationUnderground
         const autoMiningTooltip = "Automatically mine in the Underground"
                                 + Automation.Menu.TooltipSeparator
                                 + "Survey will be used as soon as available, unless all items were already found\n"
-                                + "If equipped, the battery discharge will be used as soon as charged\n"
+                                + "The battery discharges as soon as possible, even without Cell Battery\n"
                                 + "Bombs will be used as soon as available, unless all items were already found\n"
                                 + "If the bomb's durability is maxed-out, it will be used regardless,\n"
                                 + "unless the tool reached infinite use\n"
@@ -183,7 +184,11 @@ class AutomationUnderground
      */
     static __internal__miningLoop()
     {
-        // Don't run an additionnal loop if another one is already in progress
+        // Discharge even during an existing tool loop or when no tools are ready.
+        const battery = App.game.underground.battery;
+        if (battery.canDischarge()) battery.discharge();
+
+        // Don't run an additional loop if another one is already in progress
         // Or the user launched a mine discovery
         if ((this.__internal__innerMiningLoop !== null)
             || (App.game.underground.mine.timeUntilDiscovery > 0))
@@ -217,7 +222,6 @@ class AutomationUnderground
      *
      * The following strategy is used:
      *   - Use a survey if available, unless all items were already found
-     *   - Use the battery discharge if available
      *   - Use a bomb if available, unless all items were already found
      *   - Use a bomb regardless, if its durability is maxed out, unless the tool reached infinite use
      *   - Tries to use the best possible tool to:
@@ -238,14 +242,6 @@ class AutomationUnderground
         {
             // Use the survey on the center-most cell
             App.game.underground.tools.useTool(UndergroundToolType.Survey, centerMostCellCoord.x, centerMostCellCoord.y);
-            actionOccured = true;
-        }
-
-        // Try to use the battery discharge
-        if (!actionOccured && App.game.oakItems.isActive(OakItemType.Cell_Battery)
-            && (App.game.underground.battery.charges == App.game.underground.battery.maxCharges))
-        {
-            App.game.underground.battery.discharge();
             actionOccured = true;
         }
 

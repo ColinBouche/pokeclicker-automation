@@ -32,7 +32,10 @@ class AutomationUtilsOakItem
             };
             App.game._gameState.subscribe(checkTrainer);
             Battle.enemyPokemon.subscribe(checkTrainer);
-            AutomationTriggers.watch([App.game._gameState, App.game.quests.currentQuests, Battle.enemyPokemon,
+            // A full battery can be blocked from discharging until the next layer.
+            const battery = App.game.underground.battery;
+            const batteryFull = ko.pureComputed(() => battery.charges >= battery.maxCharges);
+            AutomationTriggers.watch([batteryFull, App.game._gameState, App.game.quests.currentQuests, Battle.enemyPokemon,
                 Battle.catching, DungeonRunner.fighting, GymRunner.running, TemporaryBattleRunner.running,
                 BattleFrontierRunner.started, App.game.statistics.totalPokemonDefeated,
                 ...App.game.breeding.eggList, ...App.game.farming.plotList.map(plot => plot.stage)],
