@@ -25,7 +25,8 @@ class AutomationFocusShadowPurification
                 tooltip: "Hunts for pokémons that are corrupted by shadow"
                        + Automation.Menu.TooltipSeparator
                        + "The Purify Chamber will automatically be used when the\n"
-                       + "max flow is reached, on the currently selected pokémon.",
+                       + "max flow is reached, on the selected shadow pokémon\n"
+                       + "or the first available shadow pokémon.",
                 run: function() { this.__internal__start(); }.bind(this),
                 stop: function() { this.__internal__stop(); }.bind(this),
                 isUnlocked: isUnlockedCallback,
@@ -38,6 +39,7 @@ class AutomationFocusShadowPurification
     \*********************************************************************/
 
     static __internal__shadowPurificationLoop = null;
+    static __internal__chamberWatcher = null;
     static __internal__shadowDungeonData = [];
 
     static __internal__currentDungeonData = null;
@@ -54,9 +56,32 @@ class AutomationFocusShadowPurification
         // Force enable other modes
         Automation.Click.toggleAutoClick(true);
 
+        // The chamber can fill during a dungeon or before a Pokémon is selected.
+        const chamber = App.game.purifyChamber;
+        this.__internal__chamberWatcher = AutomationTriggers.watch(
+            [chamber.currentFlow, chamber.flowNeeded, chamber.selectedPokemon, App.game.statistics.totalPokemonCaptured],
+            () => this.__internal__tryToPurifyShadowPokemon(), { initial: true });
+
         // Set shadow purification loop
         this.__internal__shadowPurificationLoop = AutomationTriggers.onProgress(this.__internal__focusOnShadowPurification.bind(this), 10);
         this.__internal__focusOnShadowPurification();
+    }
+
+    static __internal__tryToPurifyShadowPokemon()
+    {
+        const chamber = App.game.purifyChamber;
+        if (chamber.currentFlow() < chamber.flowNeeded()) return;
+
+        // The chamber can still have the previously purified Pokémon selected.
+        const isShadow = pokemon => pokemon?.shadow === GameConstants.ShadowStatus.Shadow;
+        if (!isShadow(chamber.selectedPokemon()))
+        {
+            const firstShadow = App.game.party.caughtPokemon.find(isShadow);
+            if (!firstShadow) return;
+
+            chamber.selectedPokemon(firstShadow);
+        }
+        chamber.purify();
     }
 
     /**
@@ -66,6 +91,9 @@ class AutomationFocusShadowPurification
     {
         this.__internal__currentRouteData = null;
         this.__internal__currentDungeonData = null;
+
+        this.__internal__chamberWatcher?.dispose();
+        this.__internal__chamberWatcher = null;
 
         // Unregister the loop
         this.__internal__shadowPurificationLoop?.dispose();
@@ -121,9 +149,6 @@ class AutomationFocusShadowPurification
 
             // Move to the best route for Exp, since the Purify Chamber flow charges based on it
             Automation.Utils.Route.moveToBestRouteForExp();
-
-            // Try to purify a shadow pokémon
-            this.__internal__tryToPurifyShadowPokemon();
         }
         else
         {
@@ -178,20 +203,8 @@ class AutomationFocusShadowPurification
         // Enable auto dungeon fight
         Automation.Menu.forceAutomationState(Automation.Dungeon.Settings.FeatureEnabled, true);
 
-        // Set the callback to purify pokemon in between runs when possible
-        Automation.Dungeon.setBeforeNewRunCallBack(this.__internal__tryToPurifyShadowPokemon.bind(this));
-
         // Bypass user settings, especially the 'Skip fights' one
         Automation.Dungeon.AutomationRequestedModes = [ Automation.Dungeon.InternalModes.ForcePokemonFight ];
-    }
-
-    /**
-     * @brief Purifies the currently selected shadow pokémon of the Purify Chamber, if the flow is maxed-out
-     */
-    static __internal__tryToPurifyShadowPokemon()
-    {
-        // No need to check, this function calls App.game.purifyChamber.canPurify() beforehand
-        App.game.purifyChamber.purify();
     }
 
     /**
