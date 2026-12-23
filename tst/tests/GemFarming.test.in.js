@@ -7,7 +7,7 @@ import "src/lib/GemFarming.js";
 const AutomationFocusAchievements = {};
 import "src/lib/Focus/Quests.js";
 const AutomationFocusPokerusCure = {};
-const AutomationFocusShadowPurification = {};
+const AutomationFocusShadowPurification = { watchChamber: jest.fn() };
 import "src/lib/Focus.js";
 
 const farming = AutomationGemFarming;

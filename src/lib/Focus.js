@@ -33,6 +33,8 @@ class AutomationFocus
         }
         else if (initStep == Automation.InitSteps.Finalize)
         {
+            this.ShadowPurification.watchChamber();
+
             // Restore previous session state
             this.__internal__toggleFocus();
         }

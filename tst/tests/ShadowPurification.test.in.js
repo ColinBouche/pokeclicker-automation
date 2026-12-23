@@ -2,6 +2,9 @@ import "src/lib/Triggers.js";
 import "tst/stubs/observable.stub.js";
 import "src/lib/Focus/ShadowPurification.js";
 
+const AutomationFocusAchievements = {}, AutomationFocusQuests = {}, AutomationFocusPokerusCure = {};
+import "src/lib/Focus.js";
+
 const focus = AutomationFocusShadowPurification;
 const GameConstants = { ShadowStatus: { None: 0, Shadow: 1, Purified: 2 } };
 const { None, Shadow, Purified } = GameConstants.ShadowStatus;
@@ -25,11 +28,14 @@ const Automation = {
     Menu: { setButtonDisabledState: jest.fn() },
     Click: { Settings: {}, toggleAutoClick: jest.fn() },
     Utils: { isInInstanceState: () => true, Pokeball: { disableAutomationFilter: jest.fn() } },
-    Focus: { __ensureNoInstanceIsInProgress: jest.fn() }
+    InitSteps: { BuildMenu: 0, Finalize: 1 },
+    Focus: AutomationFocus
 };
 
 beforeEach(() => {
     jest.useFakeTimers();
+    AutomationFocus.__internal__toggleFocus = jest.fn();
+    AutomationFocus.__ensureNoInstanceIsInProgress = jest.fn();
     chamber.currentFlow(99);
     party.caughtPokemon = [{ shadow: None }, { shadow: Shadow }, { shadow: Shadow }];
     chamber.selectedPokemon(party.caughtPokemon[2]);
@@ -37,11 +43,13 @@ beforeEach(() => {
 
 afterEach(() => {
     focus.__internal__stop();
+    focus.__internal__chamberWatcher?.dispose();
+    focus.__internal__chamberWatcher = null;
     jest.useRealTimers();
 });
 
 test("purifies during a dungeon as soon as flow reaches 100%", () => {
-    focus.__internal__start();
+    Automation.Focus.initialize(Automation.InitSteps.Finalize);
     jest.runOnlyPendingTimers();
     expect(chamber.selectedPokemon().shadow).toBe(Shadow);
     chamber.currentFlow(100);
@@ -51,14 +59,14 @@ test("purifies during a dungeon as soon as flow reaches 100%", () => {
 
 test("purifies when starting with full flow", () => {
     chamber.currentFlow(100);
-    focus.__internal__start();
+    Automation.Focus.initialize(Automation.InitSteps.Finalize);
     jest.runOnlyPendingTimers();
     expect(party.caughtPokemon[2].shadow).toBe(Purified);
 });
 
 test("selects the first available shadow only at full flow and advances after purification", () => {
     chamber.selectedPokemon(null);
-    focus.__internal__start();
+    Automation.Focus.initialize(Automation.InitSteps.Finalize);
     jest.runOnlyPendingTimers();
     expect(chamber.selectedPokemon()).toBeNull();
 
@@ -76,7 +84,7 @@ test("keeps full flow until a shadow is caught", () => {
     chamber.selectedPokemon(undefined);
     party.caughtPokemon = [];
     chamber.currentFlow(100);
-    focus.__internal__start();
+    Automation.Focus.initialize(Automation.InitSteps.Finalize);
     jest.runOnlyPendingTimers();
     expect(chamber.currentFlow()).toBe(100);
 
@@ -86,11 +94,13 @@ test("keeps full flow until a shadow is caught", () => {
     expect(party.caughtPokemon[0].shadow).toBe(Purified);
 });
 
-test("stopping cancels pending purification and removes listeners", () => {
+test("stopping shadow hunting leaves the chamber active without duplicate watchers", () => {
+    Automation.Focus.initialize(Automation.InitSteps.Finalize);
     focus.__internal__start();
-    chamber.currentFlow(100);
     focus.__internal__stop();
     jest.runOnlyPendingTimers();
-    expect(chamber.selectedPokemon().shadow).toBe(Shadow);
-    expect(chamber.currentFlow.listenerCount()).toBe(0);
+    expect(chamber.currentFlow.listenerCount()).toBe(1);
+    chamber.currentFlow(100);
+    jest.runOnlyPendingTimers();
+    expect(party.caughtPokemon[2].shadow).toBe(Purified);
 });

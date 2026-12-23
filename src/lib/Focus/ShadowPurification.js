@@ -3,6 +3,18 @@
  */
 class AutomationFocusShadowPurification
 {
+    // Purification is independent of the focus used to hunt shadow Pokémon.
+    static watchChamber()
+    {
+        if (this.__internal__chamberWatcher) return;
+
+        // The chamber can fill during a dungeon or before a Pokémon is selected.
+        const chamber = App.game.purifyChamber;
+        this.__internal__chamberWatcher = AutomationTriggers.watch(
+            [chamber.currentFlow, chamber.flowNeeded, chamber.selectedPokemon, App.game.statistics.totalPokemonCaptured],
+            () => this.__internal__tryToPurifyShadowPokemon(), { initial: true });
+    }
+
     /******************************************************************************\
     |***    Focus specific members, should only be used by focus sub-classes    ***|
     \******************************************************************************/
@@ -24,8 +36,8 @@ class AutomationFocusShadowPurification
                 name: "Shadow purify",
                 tooltip: "Hunts for pokémons that are corrupted by shadow"
                        + Automation.Menu.TooltipSeparator
-                       + "The Purify Chamber will automatically be used when the\n"
-                       + "max flow is reached, on the selected shadow pokémon\n"
+                       + "The Purify Chamber works even without a focus. When\n"
+                       + "full, it purifies the selected shadow pokémon\n"
                        + "or the first available shadow pokémon.",
                 run: function() { this.__internal__start(); }.bind(this),
                 stop: function() { this.__internal__stop(); }.bind(this),
@@ -56,12 +68,6 @@ class AutomationFocusShadowPurification
         // Force enable other modes
         Automation.Click.toggleAutoClick(true);
 
-        // The chamber can fill during a dungeon or before a Pokémon is selected.
-        const chamber = App.game.purifyChamber;
-        this.__internal__chamberWatcher = AutomationTriggers.watch(
-            [chamber.currentFlow, chamber.flowNeeded, chamber.selectedPokemon, App.game.statistics.totalPokemonCaptured],
-            () => this.__internal__tryToPurifyShadowPokemon(), { initial: true });
-
         // Set shadow purification loop
         this.__internal__shadowPurificationLoop = AutomationTriggers.onProgress(this.__internal__focusOnShadowPurification.bind(this), 10);
         this.__internal__focusOnShadowPurification();
@@ -91,9 +97,6 @@ class AutomationFocusShadowPurification
     {
         this.__internal__currentRouteData = null;
         this.__internal__currentDungeonData = null;
-
-        this.__internal__chamberWatcher?.dispose();
-        this.__internal__chamberWatcher = null;
 
         // Unregister the loop
         this.__internal__shadowPurificationLoop?.dispose();
