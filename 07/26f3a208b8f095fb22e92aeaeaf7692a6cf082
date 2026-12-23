@@ -1,0 +1,24 @@
+tst/tests/ShadowPurification.test.in.js
+  s_93a75c79e30c05::t_254ca2f632d2a5 1-5,9-14,17-19,21-33,36-45,47-48,50-55,57-58,60,78-81,85,87-93,95-96
+  s_93a75c79e30c05::t_259bc9d6e93337 6-8,15-16,20,34-35,46,49,56,59,61-77,82-84,86,94
+src/lib/Focus/ShadowPurification.js
+  s_93a75c79e30c05::t_254ca2f632d2a5 42,59-61,64,95-96
+  s_93a75c79e30c05::t_259bc9d6e93337 28-29,62-63,70-84
+  s_93a75c79e30c05::t_754b622da7a57e 85-86,97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0726f3a208b8f095fb22e92aeaeaf7692a6cf082",
+  "prompts": {},
+  "sessions": {
+    "s_93a75c79e30c05": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a3b8-0fcd-7cf0-8eab-1a973ba0cb9e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
