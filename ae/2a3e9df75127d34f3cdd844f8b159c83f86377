@@ -1,0 +1,25 @@
+src/lib/Focus.js
+  s_93a75c79e30c05::t_b992a9c09fcb6b 36-37
+tst/tests/GemFarming.test.in.js
+  s_93a75c79e30c05::t_b992a9c09fcb6b 10
+tst/tests/ShadowPurification.test.in.js
+  s_93a75c79e30c05::t_b992a9c09fcb6b 5-7,31-32,37-38,46-47,52,62,69,87,97-98,102-105
+src/lib/Focus/ShadowPurification.js
+  s_93a75c79e30c05::t_b992a9c09fcb6b 6-17,39-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae2a3e9df75127d34f3cdd844f8b159c83f86377",
+  "prompts": {},
+  "sessions": {
+    "s_93a75c79e30c05": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a3b8-0fcd-7cf0-8eab-1a973ba0cb9e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
