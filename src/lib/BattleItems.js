@@ -104,7 +104,8 @@ class AutomationBattleItems
         if (this.enabled.size)
         {
             this.watcher = AutomationTriggers.watch([App.game._gameState, Battle.enemyPokemon, Battle.catching,
-                DungeonRunner.fighting, GymRunner.running, TemporaryBattleRunner.running, BattleFrontierRunner.started],
+                App.game.statistics.totalPokemonDefeated, DungeonRunner.fighting, GymRunner.running,
+                TemporaryBattleRunner.running, BattleFrontierRunner.started],
                 () => this.update(), { initial: true, everySeconds: 1 });
         }
     }
@@ -169,13 +170,16 @@ class AutomationBattleItems
         const elapsed = GameConstants.DUNGEON_TIME + floor * GameConstants.DUNGEON_LADDER_BONUS - remaining;
         if (!this.dungeonProgress || this.dungeonProgress.map !== map || elapsed < this.dungeonProgress.elapsed - 1)
         {
-            // If enabled partway through a dungeon, we don't know the HP of
-            // earlier random opponents. Measure from the first observed sample.
-            const partial = DungeonRunner.encountersWon?.() > 0;
-            this.dungeonProgress = { map, completed: 0, start: partial ? elapsed : 0,
-                initialDamage: partial && enemy ? enemy.maxHealth() - enemy.health() : 0 };
+            this.dungeonProgress = { map, completed: 0, start: null, initialDamage: 0 };
         }
         const progress = this.dungeonProgress;
+        // The opening walk costs countdown time but tells us nothing about DPS.
+        // When joining mid-fight, count only damage we actually observe.
+        if (progress.start === null && enemy?.isAlive())
+        {
+            progress.start = elapsed;
+            progress.initialDamage = enemy.maxHealth() - enemy.health();
+        }
         progress.elapsed = elapsed;
         if (progress.enemy && progress.enemy !== enemy && !progress.enemy.isAlive())
             progress.completed += progress.enemy.maxHealth();
@@ -190,8 +194,11 @@ class AutomationBattleItems
         if (timer === DungeonRunner)
         {
             const progress = this.dungeonProgress;
+            if (progress.start === null) return null;
             damage += progress.completed - progress.initialDamage;
             elapsed = progress.elapsed - progress.start;
+            // A few clicks before the first party attack can understate damage.
+            if (!progress.completed && elapsed < GameConstants.BATTLE_TICK && remaining > GameConstants.BATTLE_TICK) return null;
         }
         else
         {
@@ -238,8 +245,8 @@ class AutomationBattleItems
                 || (gym && GymBattle.gym.moneyReward > 0)) use("Lucky_incense");
             this.planDamage(enemy, frontier, needed, use, timer);
         }
-        else if (dungeon && want("Time_Flute") && DungeonRunner.map && !DungeonRunner.defeatedBoss()
-            && !player.effectList.Time_Flute())
+        else if (dungeon && want("Time_Flute") && this.dungeonProgress.start !== null
+            && DungeonRunner.map && !DungeonRunner.defeatedBoss())
         {
             // Exploration and pending catches also consume the countdown.
             this.planDamage(null, false, needed, use, timer);
@@ -266,7 +273,7 @@ class AutomationBattleItems
         }
     }
 
-    // Keep a decision through the fight and brief gaps between opponents.
+    // Keep damage boosts through the fight and brief gaps between opponents.
     // Compare unboosted time so activating Time Flute cannot look like a restart.
     static keepTimedFlutes(timer, enemy, needed)
     {
@@ -285,7 +292,10 @@ class AutomationBattleItems
         const run = this.timedRun;
         run.remaining = remaining;
         const now = App.game.statistics.secondsPlayed();
-        for (const name of ["Time_Flute", "Yellow_Flute", "Black_Flute"])
+        // Temporary battles have no run pace estimate. Keep their original hold.
+        const held = ["Yellow_Flute", "Black_Flute"];
+        if (timer === TemporaryBattleRunner) held.push("Time_Flute");
+        for (const name of held)
         {
             if (needed.has(name))
             {
@@ -412,7 +422,11 @@ class AutomationBattleItems
             const canUseTime = player.effectList.Time_Flute()
                 || (player.itemList.Time_Flute() > 0 && this.canAddFlute("Time_Flute", active));
             const projected = run ? this.timeAtPace(timer, enemy, run, remaining) : best.time;
-            const behind = projected !== null && projected >= remaining && remaining > 0;
+            // Require a small lead before switching off to avoid toggling at
+            // the deadline. Compare against what would remain without the flute.
+            const margin = this.managed.has("Time_Flute") && player.effectList.Time_Flute()
+                ? Math.min(1000, remaining * 0.05) : 0;
+            const behind = projected !== null && projected + margin >= remaining && remaining > 0;
             if (behind && preferTime && best.flutes.length && canUseTime && projected < extended)
             {
                 // Replacing damage flutes must also release their hold from the previous opponent.
