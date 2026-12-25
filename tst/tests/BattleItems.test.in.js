@@ -50,7 +50,7 @@ const FluteEffectRunner = {
     removeEffect: name => { player.effectList[name](0); player.itemList[name](1); }
 };
 const game = {
-    _gameState: observable(1), statistics: { secondsPlayed: observable(0) },
+    _gameState: observable(1), statistics: { secondsPlayed: observable(0), totalPokemonDefeated: observable(0) },
     challenges: { list: { disableBattleItems: { active: observable(false) } } },
     party: {
         calculatePokemonAttack: () => (player.effectList.xAttack() ? 150 : 100) * (player.effectList.Yellow_Flute() ? 1.1 : 1),
@@ -181,7 +181,7 @@ test("fast clicks finish before a party attack, slow clicks can use X Attack", (
     expect(used()).toEqual(["xAttack"]);
 });
 
-test("Time Flute waits for observed damage, then stays on until the run resets", () =>
+test("Time Flute releases when pace recovers against the unboosted countdown", () =>
 {
     auto.enabled = new Set(["Time_Flute", "Dowsing_machine"]);
     game.gameState = GameConstants.GameState.dungeon;
@@ -189,16 +189,17 @@ test("Time Flute waits for observed damage, then stays on until the run resets",
     DungeonRunner.timeLeft(9800);
     auto.update();
     expect(used()).toEqual(["Dowsing_machine"]);
-    enemy.health(20);
+    enemy.health(28);
     DungeonRunner.timeLeft(1900);
     auto.update();
     DungeonRunner.timeBonus(1.1);
     DungeonRunner.timeLeft(2090);
-    enemy.health(40);
+    enemy.health(27);
     auto.update();
     expect(used()).toEqual(["Dowsing_machine", "Time_Flute"]);
     expect(player.effectList.Time_Flute()).toBeGreaterThan(0);
-    DungeonRunner.timeLeft(30000);
+    enemy.health(10);
+    DungeonRunner.timeLeft(1980);
     auto.update();
     expect(player.effectList.Time_Flute()).toBe(0);
 });
@@ -227,8 +228,10 @@ test.each([
     Automation.Click.isFeatureActive(true);
     settings.set(auto.timePriorityKey, "true");
     // Both flutes together reach 330 damage by the first party tick.
-    enemy.health(325);
     enemy.maxHealth(635);
+    enemy.health(635);
+    auto.trackDungeonDamage(enemy);
+    enemy.health(325);
     DungeonRunner.timeLeft(10000);
     auto.enabled = new Set(["Black_Flute", "Yellow_Flute", "Time_Flute", "Lucky_incense"]);
     FluteEffectRunner.getLowestGem.mockImplementation(name => name === "Time_Flute" ? gems : 100);
@@ -427,8 +430,10 @@ test("Time priority replaces damage flutes only once the measured pace falls beh
     auto.enabled = new Set(["Time_Flute", "Yellow_Flute"]);
     game.gameState = GameConstants.GameState.dungeon;
     DungeonRunner.fighting(true);
-    DungeonRunner.timeLeft(10000);
     enemy.maxHealth(211);
+    enemy.health(211);
+    auto.trackDungeonDamage(enemy);
+    DungeonRunner.timeLeft(10000);
     enemy.health(105);
     auto.update();
     expect(used()).toEqual(["Yellow_Flute"]);
@@ -542,8 +547,47 @@ describe("remaining run estimates", () =>
         expect(game.pokeballs.calculatePokeballToUse).toHaveBeenCalledTimes(1);
     });
 
+    test("a late first fight starts a fresh pace sample, then seconds and defeats both reassess Time Flute", () =>
+    {
+        DungeonRunner.fighting(false);
+        Battle.enemyPokemon(null);
+        settings.set(auto.featureKey, "true");
+        settings.set("BattleItems-Time_Flute", "true");
+        auto.configure();
+        jest.runAllTimers();
+
+        DungeonRunner.timeLeft(10000);
+        enemy.health(140);
+        Battle.enemyPokemon(enemy);
+        DungeonRunner.fighting(true);
+        jest.runAllTimers();
+        enemy.health(50);
+        DungeonRunner.timeLeft(9000);
+        game.statistics.secondsPlayed(11);
+        jest.runAllTimers();
+        expect(used()).toEqual([]);
+
+        // The opening walk still reduced the time available to finish.
+        DungeonRunner.timeLeft(7000);
+        game.statistics.secondsPlayed(13);
+        jest.runAllTimers();
+        expect(used()).toEqual(["Time_Flute"]);
+
+        // No clock tick or enemy replacement needed to release during a gap.
+        DungeonRunner.timeBonus(1.1);
+        DungeonRunner.timeLeft(7700);
+        enemy.health(0);
+        game.statistics.totalPokemonDefeated(1);
+        jest.runAllTimers();
+        expect(auto.dungeonProgress.completed).toBe(140);
+        expect(player.effectList.Time_Flute()).toBe(0);
+    });
+
     test("a catch affects pace only as the dungeon clock actually counts down", () =>
     {
+        enemy.health(140);
+        auto.update();
+        enemy.health(50);
         DungeonRunner.timeLeft(15000);
         auto.update();
         DungeonRunner.fighting(false);
