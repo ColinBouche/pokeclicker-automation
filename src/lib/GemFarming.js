@@ -50,6 +50,18 @@ class AutomationGemFarming
         }
     }
 
+    /**
+     * @brief Choose the next destination once the current fight has started.
+     *        Any requested move waits for this fight to finish.
+     */
+    static onGymStarted()
+    {
+        if (this.__internal__scanSubscription !== null)
+        {
+            this.__internal__scan();
+        }
+    }
+
     static isActive()
     {
         return this.__internal__active;
@@ -60,12 +72,6 @@ class AutomationGemFarming
      */
     static canRepeatGym()
     {
-        // Process rewards before the deferred balance watcher runs. The last defeat
-        // can change the target or finish the refill in the same tick as the win.
-        if (this.__internal__active && this.__internal__scanSubscription)
-        {
-            this.__internal__scan();
-        }
         return this.__internal__moveSubscription === null;
     }
 
@@ -197,8 +203,14 @@ class AutomationGemFarming
         this.__internal__lastPriority = null;
         if (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true")
         {
-            this.__internal__scanSubscription = AutomationTriggers.watch(App.game.gems.gemWallet,
-                this.__internal__scan.bind(this), { everySeconds: 10, snapshot: () => Battle.enemyPokemon() });
+            this.__internal__scanSubscription = AutomationTriggers.watch(App.game.gems.gemWallet, enemy =>
+            {
+                if ((App.game.gameState !== GameConstants.GameState.gym)
+                    || (Automation.Utils.LocalStorage.getValue(Automation.Gym.Settings.FeatureEnabled) !== "true"))
+                {
+                    this.__internal__scan(enemy);
+                }
+            }, { everySeconds: 10, snapshot: () => Battle.enemyPokemon() });
             this.__internal__scan();
         }
         else
@@ -313,13 +325,14 @@ class AutomationGemFarming
         }
 
         this.__internal__enemy = (App.game.gameState === GameConstants.GameState.fighting) ? enemy : null;
+        const leavingGym = App.game.gameState === GameConstants.GameState.gym;
         this.__internal__moveSubscription = AutomationTriggers.watch(
             [Battle.enemyPokemon, Battle.catching, App.game._gameState, BattleFrontierRunner.started],
             () =>
             {
                 // A state change can be notified before the final reward in the
                 // same tick. Recheck balances before committing to the trip.
-                if (this.__internal__scanSubscription) this.__internal__scan();
+                if (!leavingGym && this.__internal__scanSubscription) this.__internal__scan();
                 if (this.__internal__moveSubscription) this.__internal__tryMove();
             });
         this.__internal__tryMove();
