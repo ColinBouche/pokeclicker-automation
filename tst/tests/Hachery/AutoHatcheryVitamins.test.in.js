@@ -170,6 +170,7 @@ describe(`${AutomationTestUtils.categoryPrefix}Hatchery vitamin cycle`, () =>
         {
             jest.clearAllMocks();
             jest.spyOn(Automation.Notifications, "sendWarningNotif");
+            Automation.Hatchery.__internal__previousEggs = [];
             Automation.Hatchery.__internal__vitaminRequirements = null;
             Automation.Hatchery.__internal__nextVitaminWarning = 0;
             jest.spyOn(Date, "now").mockReturnValue(0);
@@ -213,6 +214,39 @@ describe(`${AutomationTestUtils.categoryPrefix}Hatchery vitamin cycle`, () =>
         expect(getPokemonVitamins(pokemon)).toEqual(noVitamins);
         expect(getVitaminInventory()).toEqual(pikachuVitamins);
         expect(Automation.Notifications.sendWarningNotif).not.toHaveBeenCalled();
+    });
+
+    test("Refund a hatch between loops even when the queue has already refilled the slot", () =>
+    {
+        const pokemon = addPokemonToParty("Pikachu");
+        const replacement = addPokemonToParty("Charmander", [1, 2, 3]);
+        simulateHatcheryLoop(pokemon);
+
+        completeEggSteps();
+        App.game.breeding.hatchPokemonEgg(0);
+        App.game.breeding.addPokemonToHatchery(replacement);
+        simulateHatcheryLoop();
+
+        expect(getPokemonVitamins(pokemon)).toEqual(noVitamins);
+        expect(getVitaminInventory()).toEqual(pikachuVitamins);
+        expect(replacement.breeding).toBe(true);
+        expect(replacement.setVitaminAmount).not.toHaveBeenCalled();
+    });
+
+    test("Keep vitamins after a manual hatch in keep mode, even if disabled on a later loop", () =>
+    {
+        const pokemon = addPokemonToParty("Pikachu");
+        simulateHatcheryLoop(pokemon);
+        setVitaminSettings(true, true);
+        completeEggSteps();
+        App.game.breeding.hatchPokemonEgg(0);
+        simulateHatcheryLoop();
+
+        setVitaminSettings(true, false);
+        simulateHatcheryLoop();
+
+        expect(getPokemonVitamins(pokemon)).toEqual(pikachuVitamins);
+        expect(getVitaminInventory()).toEqual(noVitamins);
     });
 
     test("Leave vitamins untouched when the No Vitamins challenge is active", () =>
@@ -750,13 +784,19 @@ describe(`${AutomationTestUtils.categoryPrefix}Hatchery vitamin cycle`, () =>
         expect(Automation.Notifications.sendWarningNotif).toHaveBeenCalledWith(expect.stringContaining("Charmander"), "Hatchery", "Vitamins");
     });
 
-    test("Reuse refunds from multiple hatches in the same loop", () =>
+    test.each(["during", "before"])("Reuse refunds from multiple hatches %s the loop", (timing) =>
     {
         setVitaminInventory(noVitamins);
         App.game.breeding.addPokemonToHatchery(addPokemonToParty("Pikachu", [19, 0, 0]));
         App.game.breeding.addPokemonToHatchery(addPokemonToParty("Charmander", [0, 0, 6]));
+        simulateHatcheryLoop();
         completeEggSteps(0);
         completeEggSteps(1);
+        if (timing === "before")
+        {
+            App.game.breeding.hatchPokemonEgg(1);
+            App.game.breeding.hatchPokemonEgg(0);
+        }
         const next = addPokemonToParty("Omanyte");
 
         simulateHatcheryLoop(next);

@@ -119,6 +119,7 @@ class AutomationHatchery
             // Unregister the loop
             clearInterval(this.__internal__autoHatcheryLoop);
             this.__internal__autoHatcheryLoop = null;
+            this.__internal__previousEggs = [];
             this.__internal__vitaminRequirements = null;
         }
     }
@@ -129,6 +130,7 @@ class AutomationHatchery
 
     static __internal__hatcheryContainer = null;
     static __internal__autoHatcheryLoop = null;
+    static __internal__previousEggs = [];
     static __internal__regionSelectElem = null;
     static __internal__categorySelectElem = null;
     static __internal__lockedRegions = [];
@@ -899,22 +901,22 @@ class AutomationHatchery
 
         const missedVitamins = [];
 
-        // Attempt to hatch each egg. If the egg is at 100% it will succeed
+        // The game can hatch and replace eggs between loops when the queue is active.
+        // Include newly added eggs too, as the player may have filled a slot manually.
+        const eggs = App.game.breeding.eggList;
+        const trackedEggs = resetOnCycle ? new Set([...this.__internal__previousEggs, ...eggs.map(slot => slot())]) : [];
+
         for (const index of [3, 2, 1, 0])
         {
-            // Keep the party pokémon before hatching clears the egg slot.
-            let hatchingPokemon = null;
-            if (resetOnCycle)
-            {
-                const currentEgg = App.game.breeding.eggList[index]();
-                hatchingPokemon = (!currentEgg.isNone() && currentEgg.canHatch()) ? currentEgg.partyPokemon() : null;
-            }
-
             App.game.breeding.hatchPokemonEgg(index);
+        }
 
-            if (hatchingPokemon)
+        // Slots can move after a hatch. Only refund completed eggs that actually left.
+        for (const egg of trackedEggs)
+        {
+            if (egg.canHatch() && !eggs.some(slot => slot() === egg))
             {
-                this.__internal__resetPokemonVitamins(hatchingPokemon);
+                this.__internal__resetPokemonVitamins(egg.partyPokemon());
             }
         }
 
@@ -950,6 +952,8 @@ class AutomationHatchery
                 i++;
             }
         }
+
+        this.__internal__previousEggs = resetOnCycle ? eggs.map(slot => slot()) : [];
 
         // Account for refunds and all candidates sharing the same inventory.
         if (missedVitamins.length || this.__internal__vitaminRequirements)
