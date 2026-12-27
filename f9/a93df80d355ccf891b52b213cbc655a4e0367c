@@ -1,0 +1,29 @@
+tst/tests/GemFarming.test.in.js
+  s_c675cf2da83531::t_6f9eccf3125250 14,142-147
+  s_c675cf2da83531::t_8dabf11fac2410 44,153-158,192
+  s_c675cf2da83531::t_46359a6f7160cf 3-4,18,20-25,134-141,148-152,159-191,193
+  s_c675cf2da83531::t_f6569ca740cad9 194-195
+src/lib/GemFarming.js
+  s_c675cf2da83531::t_02bb06db6cfb79 53-57
+  s_c675cf2da83531::t_9c7cac99ed877a 58-65,258-266,286,334
+src/lib/Instances/Gym.js
+  s_c675cf2da83531::t_9c7cac99ed877a 148-152
+  s_c675cf2da83531::t_6f9eccf3125250 174-179
+  s_c675cf2da83531::t_02bb06db6cfb79 67,95-109,116-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f9a93df80d355ccf891b52b213cbc655a4e0367c",
+  "prompts": {},
+  "sessions": {
+    "s_c675cf2da83531": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27edc-a4a4-7da1-ba7e-519ca77615e1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Colin Bouche <43536565+ColinBouche@users.noreply.github.com>"
+    }
+  }
+}
