@@ -1,5 +1,7 @@
 import "src/lib/Utils/Route.js";
 import "src/lib/GemFarming.js";
+import "src/lib/Instances/Gym.js";
+const GymList = {};
 
 // Focus only needs the selected task for these tests.
 const AutomationFocusAchievements = {};
@@ -9,11 +11,18 @@ const AutomationFocusShadowPurification = {};
 import "src/lib/Focus.js";
 
 const farming = AutomationGemFarming;
-const states = { town: 1, fighting: 2, gym: 3, dungeon: 4, battleFrontier: 5 };
+const states = { idle: 0, town: 1, fighting: 2, gym: 3, dungeon: 4, battleFrontier: 5 };
 const GameConstants = { GameState: states };
 const player = { town: { name: "Home" }, route: 0, region: 0 };
 const balances = [100, 100, 100];
+let stateListener;
 const game = {
+    _gameState: { subscribe(listener) {
+        stateListener = listener;
+        return { dispose() { stateListener = null; } };
+    } },
+    get gameState() { return this.state; },
+    set gameState(state) { this.state = state; stateListener?.(state); },
     gems: { canAccess: () => true, gemWallet: balances.map((_, i) => () => balances[i]) },
     battleFrontier: { leave: jest.fn(() => game.gameState = states.town) }
 };
@@ -32,6 +41,7 @@ route.moveToRoute = jest.fn();
 route.moveToTown = jest.fn(name => player.town.name = name);
 const gym = { Name: "Leader", Town: "Gym town", Rate: 1 };
 const Automation = {
+    GemFarming: farming,
     InitSteps: { BuildMenu: 0, Finalize: 1 },
     Click: { Settings: {}, toggleAutoClick: jest.fn() },
     Hatchery: { Settings: {}, toggleAutoHatchery: jest.fn() },
@@ -119,6 +129,68 @@ test("checks all types every ten seconds and resumes interrupted refills up to t
     jest.advanceTimersByTime(10000);
     expect(route.moveToTown).toHaveBeenLastCalledWith("Home");
     expect(Automation.Focus.setPaused).toHaveBeenLastCalledWith(false);
+});
+
+test("keeps Auto Fight on when the last reward restores the same gym's priority", () =>
+{
+    const previousGym = Automation.Gym;
+    Automation.Gym = AutomationGym;
+    const id = AutomationGym.Settings.FeatureEnabled;
+    AutomationGym.__internal__gymFightButton = { hidden: false };
+    AutomationGym.GymSelectElem = { value: gym.Name, selectedIndex: 0 };
+    player.town.name = gym.Town;
+    const repeat = jest.fn(() =>
+    {
+        game.gameState = states.idle;
+        AutomationGym.__internal__updateDivVisibilityAndContent();
+        game.gameState = states.gym;
+    });
+    GymList[gym.Name] = { parent: player.town, protectedOnclick: repeat };
+    settings.set(id, "true");
+    game.gameState = states.gym;
+    balances[1] = 10;
+    balances[0] = 20;
+    const forceState = Automation.Menu.forceAutomationState;
+    Automation.Menu.forceAutomationState = jest.fn((key, enabled) =>
+    {
+        forceState(key, enabled);
+        if (key === id) AutomationGym.__internal__toggleGymFight(enabled);
+    });
+    AutomationGym.__internal__toggleGymFight(true);
+    try
+    {
+        farming.initialize(Automation.InitSteps.Finalize);
+        // The first reward makes the route more attractive, then the gym takes priority again.
+        balances[1] = 30;
+        jest.advanceTimersByTime(10000);
+        expect(settings.get(id)).toBe("true");
+        balances[0] = 40;
+        jest.advanceTimersByTime(10000);
+
+        for (let fight = 1; fight <= 3; fight++)
+        {
+            game.gameState = states.town;
+            jest.runAllTicks();
+            expect(repeat).toHaveBeenCalledTimes(fight);
+            expect(game.gameState).toBe(states.gym);
+        }
+        expect(Automation.Menu.forceAutomationState).not.toHaveBeenCalledWith(id, false);
+
+        // A genuine change of destination must prevent the next rematch.
+        balances[1] = 200;
+        jest.advanceTimersByTime(10000);
+        game.gameState = states.town;
+        jest.advanceTimersByTime(50);
+        expect(repeat).toHaveBeenCalledTimes(3);
+        expect(route.moveToRoute).toHaveBeenCalledWith(1, 0);
+        expect(settings.get(id)).toBe("false");
+    }
+    finally
+    {
+        AutomationGym.__internal__toggleGymFight(false);
+        Automation.Gym = previousGym;
+        Automation.Menu.forceAutomationState = forceState;
+    }
 });
 
 test("waits for the route opponent to change and catching to finish", () =>

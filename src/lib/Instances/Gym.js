@@ -64,6 +64,7 @@ class AutomationGym
     \*********************************************************************/
 
     static __internal__autoGymLoop = null;
+    static __internal__rematchSubscription = null;
     static __internal__gymFightButton = null;
 
     static __internal__previousTown = null;
@@ -91,12 +92,30 @@ class AutomationGym
             // Only set a loop if there is none active
             if (this.__internal__autoGymLoop === null)
             {
+                // Wait for the final reward and town update, but restart before the next paint.
+                this.__internal__rematchSubscription = App.game._gameState.subscribe(state =>
+                {
+                    if ((state === GameConstants.GameState.town) && Automation.GemFarming.isActive())
+                    {
+                        queueMicrotask(() =>
+                        {
+                            if (this.__internal__autoGymLoop !== null)
+                            {
+                                this.__internal__gymFightLoop();
+                            }
+                        });
+                    }
+                });
+
                 // Set auto-gym loop
                 this.__internal__autoGymLoop = setInterval(this.__internal__gymFightLoop.bind(this), 50); // Runs every game tick
             }
         }
         else
         {
+            this.__internal__rematchSubscription?.dispose();
+            this.__internal__rematchSubscription = null;
+
             // Unregister the loop
             clearInterval(this.__internal__autoGymLoop);
             this.__internal__autoGymLoop = null;
@@ -126,6 +145,11 @@ class AutomationGym
         // Check if we are in a town
         if (App.game.gameState === GameConstants.GameState.town)
         {
+            if (!Automation.GemFarming.canRepeatGym())
+            {
+                return;
+            }
+
             const selectedGym = GymList[Automation.Gym.GymSelectElem.value];
 
             if ((Automation.Gym.GymSelectElem.selectedIndex < 0)
@@ -147,6 +171,12 @@ class AutomationGym
      */
     static __internal__updateDivVisibilityAndContent()
     {
+        // GymRunner passes through idle while it sets up the next opponent.
+        if ((App.game.gameState === GameConstants.GameState.idle) && (this.__internal__autoGymLoop !== null))
+        {
+            return;
+        }
+
         // Check if we are in a town
         if (App.game.gameState === GameConstants.GameState.town)
         {

@@ -50,6 +50,19 @@ class AutomationGemFarming
         }
     }
 
+    static isActive()
+    {
+        return this.__internal__active;
+    }
+
+    /**
+     * @brief Prevents a rematch while Gems is waiting to leave the gym
+     */
+    static canRepeatGym()
+    {
+        return this.__internal__moveTimer === null;
+    }
+
     /*********************************************************************\
     |***    Internal members, should never be used by other classes    ***|
     \*********************************************************************/
@@ -242,6 +255,15 @@ class AutomationGemFarming
         }
 
         this.__internal__destination = destination;
+        if (destination?.Town && Automation.Utils.Route.isPlayerInTown(destination.Town)
+            && (Automation.Gym.GymSelectElem.value === destination.Name)
+            && (Automation.Utils.LocalStorage.getValue(Automation.Gym.Settings.FeatureEnabled) === "true"))
+        {
+            // Later rewards can restore the current gym's priority before the fight ends.
+            this.__internal__clearMoveTimer();
+            return;
+        }
+
         // A later scan can change the target while the same fight is still running.
         if (this.__internal__moveTimer !== null)
         {
@@ -255,20 +277,13 @@ class AutomationGemFarming
             return;
         }
 
-        if (destination?.Town && Automation.Utils.Route.isPlayerInTown(destination.Town)
-            && (Automation.Gym.GymSelectElem.value === destination.Name)
-            && (Automation.Utils.LocalStorage.getValue(Automation.Gym.Settings.FeatureEnabled) === "true"))
-        {
-            return;
-        }
         if ((App.game.gameState === GameConstants.GameState.fighting)
             && (destination?.Route === player.route) && (destination?.Region === player.region))
         {
             return;
         }
 
-        // Stop repeats, leaving the current fight or run intact.
-        Automation.Menu.forceAutomationState(Automation.Gym.Settings.FeatureEnabled, false);
+        // Keep Auto Fight enabled until the destination is final.
         Automation.Menu.forceAutomationState(Automation.BattleFrontier.Settings.FeatureEnabled, false);
         if (Automation.Utils.LocalStorage.getValue(Automation.Dungeon.Settings.FeatureEnabled) === "true")
         {
@@ -316,6 +331,7 @@ class AutomationGemFarming
         }
 
         this.__internal__clearMoveTimer();
+        Automation.Menu.forceAutomationState(Automation.Gym.Settings.FeatureEnabled, false);
         Automation.Menu.forceAutomationState(Automation.Dungeon.Settings.FeatureEnabled, false);
 
         const destination = this.__internal__destination;
