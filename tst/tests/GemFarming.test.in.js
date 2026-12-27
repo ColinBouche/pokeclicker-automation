@@ -131,7 +131,7 @@ test("checks all types every ten seconds and resumes interrupted refills up to t
     expect(Automation.Focus.setPaused).toHaveBeenLastCalledWith(false);
 });
 
-test("keeps Auto Fight on when the last reward restores the same gym's priority", () =>
+test("chooses the next gem at gym start and allows at most one extra fight", () =>
 {
     const previousGym = Automation.Gym;
     Automation.Gym = AutomationGym;
@@ -164,6 +164,7 @@ test("keeps Auto Fight on when the last reward restores the same gym's priority"
         balances[1] = 30;
         jest.advanceTimersByTime(10000);
         expect(settings.get(id)).toBe("true");
+        expect(farming.canRepeatGym()).toBe(true);
         balances[0] = 40;
         jest.advanceTimersByTime(10000);
 
@@ -176,12 +177,17 @@ test("keeps Auto Fight on when the last reward restores the same gym's priority"
         }
         expect(Automation.Menu.forceAutomationState).not.toHaveBeenCalledWith(id, false);
 
-        // A genuine change of destination must prevent the next rematch.
+        // The reward is noticed at the next start. Only that fight may finish.
         balances[1] = 200;
         jest.advanceTimersByTime(10000);
         game.gameState = states.town;
         jest.advanceTimersByTime(50);
-        expect(repeat).toHaveBeenCalledTimes(3);
+        expect(repeat).toHaveBeenCalledTimes(4);
+        expect(farming.canRepeatGym()).toBe(false);
+        expect(route.moveToRoute).not.toHaveBeenCalled();
+        game.gameState = states.town;
+        jest.advanceTimersByTime(50);
+        expect(repeat).toHaveBeenCalledTimes(4);
         expect(route.moveToRoute).toHaveBeenCalledWith(1, 0);
         expect(settings.get(id)).toBe("false");
     }

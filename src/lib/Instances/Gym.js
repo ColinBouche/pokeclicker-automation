@@ -160,6 +160,10 @@ class AutomationGym
             }
 
             selectedGym.protectedOnclick();
+            if (App.game.gameState === GameConstants.GameState.gym)
+            {
+                Automation.GemFarming.onGymStarted();
+            }
         }
     }
 

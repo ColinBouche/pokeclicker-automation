@@ -50,6 +50,18 @@ class AutomationGemFarming
         }
     }
 
+    /**
+     * @brief Choose the next destination once the current fight has started.
+     *        Any requested move waits for this fight to finish.
+     */
+    static onGymStarted()
+    {
+        if (this.__internal__scanTimer !== null)
+        {
+            this.__internal__scan();
+        }
+    }
+
     static isActive()
     {
         return this.__internal__active;
@@ -70,6 +82,7 @@ class AutomationGemFarming
     static __internal__active = false;
     static __internal__needed = new Set();
     static __internal__scanTimer = null;
+    static __internal__lastPriority = null;
     static __internal__moveTimer = null;
     static __internal__destination = null;
     static __internal__origin = null;
@@ -186,9 +199,18 @@ class AutomationGemFarming
     static __internal__toggleGemFarming()
     {
         clearInterval(this.__internal__scanTimer);
+        this.__internal__lastPriority = null;
         if (Automation.Utils.LocalStorage.getValue(this.Settings.FeatureEnabled) === "true")
         {
-            this.__internal__scanTimer = setInterval(this.__internal__scan.bind(this), 10000);
+            this.__internal__scanTimer = setInterval(() =>
+            {
+                this.__internal__lastPriority = null;
+                if ((App.game.gameState !== GameConstants.GameState.gym)
+                    || (Automation.Utils.LocalStorage.getValue(Automation.Gym.Settings.FeatureEnabled) !== "true"))
+                {
+                    this.__internal__scan();
+                }
+            }, 10000);
             this.__internal__scan();
         }
         else
@@ -225,7 +247,16 @@ class AutomationGemFarming
             }
         });
 
-        for (const type of [...this.__internal__needed].sort((a, b) => counts[a] - counts[b]))
+        // Fast rematches only need a new location search if the priority changed.
+        const priority = [...this.__internal__needed].sort((a, b) => counts[a] - counts[b]);
+        const key = priority.join(",");
+        if (key === this.__internal__lastPriority)
+        {
+            return;
+        }
+        this.__internal__lastPriority = key;
+
+        for (const type of priority)
         {
             const destination = Automation.Utils.Route.findBestGemLocation(type);
             if (destination)
